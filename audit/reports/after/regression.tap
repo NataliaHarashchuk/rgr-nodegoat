@@ -1,0 +1,257 @@
+﻿docker :  Image rgr-nodegoat-web Building 
+At line:8 char:1
++ docker compose -f docker-compose.audit.yml --profile test run --rm -- ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Image rgr-nodegoat-web Building :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+#1 [internal] load local bake definitions
+#1 reading from stdin 499B 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 503B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/node:22-alpine
+#3 DONE 0.5s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 119B done
+#4 DONE 0.0s
+
+#5 [stage-0 1/4] FROM docker.io/library/node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202
+#5 resolve docker.io/library/node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 0.0s done
+#5 DONE 0.1s
+
+#6 [internal] load build context
+#6 transferring context: 6.32kB 0.0s done
+#6 DONE 0.0s
+
+#7 [stage-0 3/4] COPY package*.json /usr/src/app/
+#7 CACHED
+
+#8 [stage-1 2/6] WORKDIR /home/node/app
+#8 CACHED
+
+#9 [stage-0 2/4] WORKDIR /usr/src/app/
+#9 CACHED
+
+#10 [stage-0 4/4] RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+#10 CACHED
+
+#11 [stage-1 4/6] RUN chown node:node /home/node/app
+#11 CACHED
+
+#12 [stage-1 5/6] COPY --chown=node . /home/node/app
+#12 CACHED
+
+#13 [stage-1 3/6] COPY --from=0 /usr/src/app/node_modules node_modules
+#13 CACHED
+
+#14 [stage-1 6/6] RUN chown -R node:node /home/node && chmod -R g-s,o-rx /home/node && chmod -R o-wrx /home/node/app
+#14 CACHED
+
+#15 exporting to image
+#15 exporting layers done
+#15 exporting manifest sha256:206612b10736a3cba6823beefeab17dc8a3350da0064ef41788a0ac244b397a1 done
+#15 exporting config sha256:e67ffa0a217afa5a3c7ce8bca4fb536c029a8c05d1eb052eaf63a232c6b49e6c done
+#15 exporting attestation manifest sha256:62bba99057ca75cf7ac0f449c10599260a02021c1c12b2565ecd7a8440d29fcb
+#15 exporting attestation manifest sha256:62bba99057ca75cf7ac0f449c10599260a02021c1c12b2565ecd7a8440d29fcb 0.1s done
+#15 exporting manifest list sha256:623d428d3f0b114fd9868ad23bee5781d7a589030fa09393a67f455e2b7a53a4 0.1s done
+#15 naming to docker.io/library/rgr-nodegoat-web:latest
+#15 naming to docker.io/library/rgr-nodegoat-web:latest done
+#15 unpacking to docker.io/library/rgr-nodegoat-web:latest 0.0s done
+#15 DONE 0.3s
+
+#16 resolving provenance for metadata file
+#16 DONE 0.0s
+ Image rgr-nodegoat-web Built 
+ Container rgr-nodegoat-mongo-1 Running 
+ Container rgr-nodegoat-web-1 Running 
+ Image rgr-nodegoat-regression Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 924B 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 503B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/node:22-alpine
+#3 DONE 0.2s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 119B done
+#4 DONE 0.0s
+
+#5 [stage-0 1/4] FROM docker.io/library/node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202
+#5 resolve docker.io/library/node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 0.0s done
+#5 DONE 0.1s
+
+#6 [internal] load build context
+#6 transferring context: 6.32kB 0.0s done
+#6 DONE 0.0s
+
+#7 [stage-1 2/6] WORKDIR /home/node/app
+#7 CACHED
+
+#8 [stage-0 4/4] RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+#8 CACHED
+
+#9 [stage-1 5/6] COPY --chown=node . /home/node/app
+#9 CACHED
+
+#10 [stage-0 2/4] WORKDIR /usr/src/app/
+#10 CACHED
+
+#11 [stage-1 3/6] COPY --from=0 /usr/src/app/node_modules node_modules
+#11 CACHED
+
+#12 [stage-0 3/4] COPY package*.json /usr/src/app/
+#12 CACHED
+
+#13 [stage-1 4/6] RUN chown node:node /home/node/app
+#13 CACHED
+
+#14 [stage-1 6/6] RUN chown -R node:node /home/node && chmod -R g-s,o-rx /home/node && chmod -R o-wrx /home/node/app
+#14 CACHED
+
+#15 exporting to image
+#15 exporting layers done
+#15 exporting manifest sha256:483faada493486e53b0130807916fe42a1b999d21aba4048c2e401a36d157c23 0.0s done
+#15 exporting config sha256:b55be89d003ff7a7982be63205ff64ffde44154d3c89c41e86fa1219f6888cac 0.1s done
+#15 exporting attestation manifest sha256:dd3f4187a44fdd0b301ee7acf50c8d24a443948a40546cd61be2d7b0d6e166ea 0.1s done
+#15 exporting manifest list sha256:9a80ceaa144a78ef8eab3afb700f7ecde9f2dfc4b193f603af3d7b4a7d223127
+#15 exporting manifest list sha256:9a80ceaa144a78ef8eab3afb700f7ecde9f2dfc4b193f603af3d7b4a7d223127 0.1s done
+#15 naming to docker.io/library/rgr-nodegoat-regression:latest done
+#15 unpacking to docker.io/library/rgr-nodegoat-regression:latest 0.0s done
+#15 DONE 0.3s
+
+#16 resolving provenance for metadata file
+#16 DONE 0.0s
+ Image rgr-nodegoat-regression Built 
+ Container rgr-nodegoat-regression-run-17d25b4fdd82 Creating 
+ Container rgr-nodegoat-regression-run-17d25b4fdd82 Created 
+TAP version 13
+# Subtest: R01 CWE-95: внески розбираються як числа, а не обчислюються
+ok 1 - R01 CWE-95: внески розбираються як числа, а не обчислюються
+  ---
+  duration_ms: 309.45242
+  type: 'test'
+  ...
+# Subtest: R02 CWE-943: поріг приймає лише число, $where не використовується
+ok 2 - R02 CWE-943: поріг приймає лише число, $where не використовується
+  ---
+  duration_ms: 122.691429
+  type: 'test'
+  ...
+# Subtest: R03 CWE-639: розподіл активів показується лише власнику сесії
+ok 3 - R03 CWE-639: розподіл активів показується лише власнику сесії
+  ---
+  duration_ms: 107.976492
+  type: 'test'
+  ...
+# Subtest: R04 CWE-285: сторінка пільг доступна лише адміністратору
+ok 4 - R04 CWE-285: сторінка пільг доступна лише адміністратору
+  ---
+  duration_ms: 244.527287
+  type: 'test'
+  ...
+# Subtest: R05 CWE-79: дані користувача екрануються у відповіді
+ok 5 - R05 CWE-79: дані користувача екрануються у відповіді
+  ---
+  duration_ms: 103.274958
+  type: 'test'
+  ...
+# Subtest: R06 CWE-79: Markdown у нотатках очищується від активного HTML
+ok 6 - R06 CWE-79: Markdown у нотатках очищується від активного HTML
+  ---
+  duration_ms: 201.098157
+  type: 'test'
+  ...
+# Subtest: R07 CWE-601: /learn не переспрямовує на сторонні адреси
+ok 7 - R07 CWE-601: /learn не переспрямовує на сторонні адреси
+  ---
+  duration_ms: 119.619171
+  type: 'test'
+  ...
+# Subtest: R08 CWE-918: адресу дослідження визначає сервер
+ok 8 - R08 CWE-918: адресу дослідження визначає сервер
+  ---
+  duration_ms: 94.858263
+  type: 'test'
+  ...
+# Subtest: R09 CWE-352: зміна стану без токена CSRF відхиляється
+ok 9 - R09 CWE-352: зміна стану без токена CSRF відхиляється
+  ---
+  duration_ms: 83.09941
+  type: 'test'
+  ...
+# Subtest: R10 CWE-1004/CWE-384: cookie захищений, ідентифікатор змінюється після входу
+ok 10 - R10 CWE-1004/CWE-384: cookie захищений, ідентифікатор змінюється після входу
+  ---
+  duration_ms: 79.671565
+  type: 'test'
+  ...
+# Subtest: R11 CWE-256/CWE-521: паролі хешуються, слабкий пароль відхиляється
+ok 11 - R11 CWE-256/CWE-521: паролі хешуються, слабкий пароль відхиляється
+  ---
+  duration_ms: 357.931298
+  type: 'test'
+  ...
+# Subtest: R12 CWE-204: повідомлення про помилку входу однакове
+ok 12 - R12 CWE-204: повідомлення про помилку входу однакове
+  ---
+  duration_ms: 397.640485
+  type: 'test'
+  ...
+# Subtest: R13 CWE-312: SSN і дата народження зашифровані в БД
+ok 13 - R13 CWE-312: SSN і дата народження зашифровані в БД
+  ---
+  duration_ms: 103.908921
+  type: 'test'
+  ...
+# Configuration loaded for environment: production
+# Subtest: R14 CWE-693: присутні захисні заголовки
+ok 14 - R14 CWE-693: присутні захисні заголовки
+  ---
+  duration_ms: 3.02041
+  type: 'test'
+  ...
+# Subtest: R15 CWE-798: без секретів у середовищі застосунок не запускається
+ok 15 - R15 CWE-798: без секретів у середовищі застосунок не запускається
+  ---
+  duration_ms: 36.403064
+  type: 'test'
+  ...
+# Subtest: R16 CWE-1333: перевірка маршрутного номера працює за лінійний час
+ok 16 - R16 CWE-1333: перевірка маршрутного номера працює за лінійний час
+  ---
+  duration_ms: 1.166841
+  type: 'test'
+  ...
+# Subtest: R17 CWE-117: символи керування не потрапляють у журнал
+ok 17 - R17 CWE-117: символи керування не потрапляють у журнал
+  ---
+  duration_ms: 0.581639
+  type: 'test'
+  ...
+# Subtest: R18 CWE-327: шифрування полів автентифіковане, IV випадковий
+ok 18 - R18 CWE-327: шифрування полів автентифіковане, IV випадковий
+  ---
+  duration_ms: 45.849491
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2648.649504

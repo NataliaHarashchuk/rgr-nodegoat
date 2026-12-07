@@ -1,6 +1,4 @@
-const _ = require("underscore");
 const path = require("path");
-const util = require("util");
 
 const finalEnv = process.env.NODE_ENV || "development";
 
@@ -9,7 +7,11 @@ const envConf = require(path.resolve(__dirname + "/../config/env/" + finalEnv.to
 
 const config = { ...allConf, ...envConf };
 
-console.log(`Current Config:`);
-console.log(util.inspect(config, false, null));
+const missing = ["cookieSecret", "cryptoKey"].filter((name) => !config[name]);
+if (missing.length) {
+    throw new Error(`Missing required configuration: ${missing.join(", ")} (set COOKIE_SECRET and CRYPTO_KEY)`);
+}
+
+console.log(`Configuration loaded for environment: ${finalEnv}`);
 
 module.exports = config;

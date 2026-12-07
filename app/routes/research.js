@@ -1,31 +1,25 @@
-const ResearchDAO = require("../data/research-dao").ResearchDAO;
-const needle = require("needle");
 const {
     environmentalScripts
 } = require("../../config/config");
 
-function ResearchHandler(db) {
+const QUOTE_BASE_URL = "https://finance.yahoo.com/quote/";
+const SYMBOL_RE = /^[A-Za-z0-9.^=-]{1,12}$/;
+
+function ResearchHandler() {
     "use strict";
 
-    const researchDAO = new ResearchDAO(db);
-
     this.displayResearch = (req, res) => {
+        const { symbol } = req.query;
 
-        if (req.query.symbol) {
-            const url = req.query.url + req.query.symbol;
-            return needle.get(url, (error, newResponse, body) => {
-                if (!error && newResponse.statusCode === 200) {
-                    res.writeHead(200, {
-                        "Content-Type": "text/html"
-                    });
-                }
-                res.write("<h1>The following is the stock information you requested.</h1>\n\n");
-                res.write("\n\n");
-                if (body) {
-                    res.write(body);
-                }
-                return res.end();
-            });
+        if (symbol) {
+            if (typeof symbol !== "string" || !SYMBOL_RE.test(symbol)) {
+                return res.status(400).render("research", {
+                    researchError: "Invalid stock symbol",
+                    environmentalScripts
+                });
+            }
+            // Браузер переходить на сторінку сам: сервер не робить вихідних запитів
+            return res.redirect(QUOTE_BASE_URL + encodeURIComponent(symbol));
         }
 
         return res.render("research", {

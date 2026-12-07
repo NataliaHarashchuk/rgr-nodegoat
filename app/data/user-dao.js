@@ -1,4 +1,8 @@
-const bcrypt = require("bcrypt-nodejs");
+const bcrypt = require("bcryptjs");
+
+const BCRYPT_ROUNDS = 12;
+// Порівняння з цим хешем вирівнює час відповіді для неіснуючих користувачів
+const DUMMY_HASH = bcrypt.hashSync("rgr-placeholder-value", BCRYPT_ROUNDS);
 
 /* The UserDAO must be constructed with a connected database object */
 function UserDAO(db) {
@@ -21,13 +25,7 @@ function UserDAO(db) {
             userName,
             firstName,
             lastName,
-            benefitStartDate: this.getRandomFutureDate(),
-            password //received from request param
-            /*
-            // Fix for A2-1 - Broken Auth
-            // Stores password  in a safer way using one way encryption and salt hashing
-            password: bcrypt.hashSync(password, bcrypt.genSaltSync())
-            */
+            benefitStartDate: this.getRandomFutureDate()
         };
 
         // Add email if set
@@ -35,14 +33,20 @@ function UserDAO(db) {
             user.email = email;
         }
 
-        this.getNextSequence("userId", (err, id) => {
-            if (err) {
-                return callback(err, null);
+        bcrypt.hash(password, BCRYPT_ROUNDS, (hashErr, hash) => {
+            if (hashErr) {
+                return callback(hashErr, null);
             }
-            console.log(typeof(id));
+            user.password = hash;
 
-            user._id = id;
-            usersCol.insert(user, (err, result) => !err ? callback(null, result.ops[0]) : callback(err, null));
+            this.getNextSequence("userId", (err, id) => {
+                if (err) {
+                    return callback(err, null);
+                }
+
+                user._id = id;
+                usersCol.insert(user, (err, result) => !err ? callback(null, result.ops[0]) : callback(err, null));
+            });
         });
     };
 
@@ -56,36 +60,30 @@ function UserDAO(db) {
 
     this.validateLogin = (userName, password, callback) => {
 
-        // Helper function to compare passwords
-        const comparePassword = (fromDB, fromUser) => {
-            return fromDB === fromUser;
-            /*
-            // Fix for A2-Broken Auth
-            // compares decrypted password stored in this.addUser()
-            return bcrypt.compareSync(fromDB, fromUser);
-            */
-        };
-
         // Callback to pass to MongoDB that validates a user document
         const validateUserDoc = (err, user) => {
 
             if (err) return callback(err, null);
 
-            if (user) {
-                if (comparePassword(password, user.password)) {
-                    callback(null, user);
-                } else {
+            bcrypt.compare(password, user ? user.password : DUMMY_HASH, (compareErr, matches) => {
+                if (compareErr) return callback(compareErr, null);
+
+                if (!user) {
+                    const noSuchUserError = new Error("User does not exist");
+                    // Set an extra field so we can distinguish this from a db error
+                    noSuchUserError.noSuchUser = true;
+                    return callback(noSuchUserError, null);
+                }
+
+                if (!matches) {
                     const invalidPasswordError = new Error("Invalid password");
                     // Set an extra field so we can distinguish this from a db error
                     invalidPasswordError.invalidPassword = true;
-                    callback(invalidPasswordError, null);
+                    return callback(invalidPasswordError, null);
                 }
-            } else {
-                const noSuchUserError = new Error("User: " + user + " does not exist");
-                // Set an extra field so we can distinguish this from a db error
-                noSuchUserError.noSuchUser = true;
-                callback(noSuchUserError, null);
-            }
+
+                return callback(null, user);
+            });
         };
 
         usersCol.findOne({

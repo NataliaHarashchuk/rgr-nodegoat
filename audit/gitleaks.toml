@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Звіти сканування містять цитати знайдених секретів"
+paths = ['''audit/reports/.*''']

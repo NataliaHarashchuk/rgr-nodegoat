@@ -1,0 +1,36 @@
+name: Security checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scan-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: SAST (Semgrep)
+        run: |
+          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.86.0 semgrep scan --metrics=off \
+            --config /src/audit/semgrep/nodegoat-rules.yml --config p/javascript --config p/nodejs \
+            --exclude app/assets/vendor --exclude audit --error /src
+
+      - name: Secrets (gitleaks)
+        run: |
+          docker run --rm -v "$PWD:/src" zricethezav/gitleaks:v8.18.4 detect --source /src --no-git \
+            --config /src/audit/gitleaks.toml --report-format json --report-path /src/gitleaks.json --exit-code 0
+          python3 audit/gate.py gitleaks.json
+
+      - name: SCA (npm audit, production dependencies)
+        # swig і csurf не мають виправлених версій (залишковий ризик), тому крок лише звітує
+        run: npm audit --package-lock-only --omit=dev || true
+
+      - name: Regression tests
+        run: |
+          docker compose -f docker-compose.audit.yml up -d --build
+          sleep 20
+          docker compose -f docker-compose.audit.yml --profile test run --rm regression

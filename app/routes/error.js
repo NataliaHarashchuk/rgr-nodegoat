@@ -1,14 +1,21 @@
 // Error handling middleware
+const { sanitizeForLog } = require("../utils/security");
 
-const errorHandler = (err, req, res,next) => {
+const errorHandler = (err, req, res, next) => {
 
     "use strict";
 
-    console.error(err.message);
-    console.error(err.stack);
+    if (err.code === "EBADCSRFTOKEN") {
+        res.status(403);
+        return res.render("error-template", {
+            message: "The form has expired. Please reload the page and try again."
+        });
+    }
+
+    console.error(sanitizeForLog(err.stack || err));
     res.status(500);
-    res.render("error-template", {
-        error: err
+    return res.render("error-template", {
+        message: "Something went wrong. Please try again later."
     });
 };
 

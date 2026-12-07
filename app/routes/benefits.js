@@ -4,6 +4,7 @@ const {
 const {
     environmentalScripts
 } = require("../../config/config");
+const { asString } = require("../utils/security");
 
 function BenefitsHandler(db) {
     "use strict";
@@ -31,6 +32,23 @@ function BenefitsHandler(db) {
             userId,
             benefitStartDate
         } = req.body;
+
+        const isValid = /^\d{1,10}$/.test(asString(userId)) && /^\d{4}-\d{2}-\d{2}$/.test(asString(benefitStartDate));
+        if (!isValid) {
+            return benefitsDAO.getAllNonAdminUsers((error, users) => {
+                if (error) return next(error);
+                return res.status(400).render("benefits", {
+                    users,
+                    user: {
+                        isAdmin: true
+                    },
+                    data: {
+                        updateError: "Invalid user or date"
+                    },
+                    environmentalScripts
+                });
+            });
+        }
 
         benefitsDAO.updateBenefits(userId, benefitStartDate, (error) => {
 

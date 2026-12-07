@@ -2,6 +2,7 @@ const MemosDAO = require("../data/memos-dao").MemosDAO;
 const {
     environmentalScripts
 } = require("../../config/config");
+const { asString } = require("../utils/security");
 
 function MemosHandler(db) {
     "use strict";
@@ -10,7 +11,12 @@ function MemosHandler(db) {
 
     this.addMemos = (req, res, next) => {
 
-        memosDAO.insert(req.body.memo, (err, docs) => {
+        const memo = asString(req.body.memo).slice(0, 5000);
+        if (!memo) {
+            return this.displayMemos(req, res, next);
+        }
+
+        memosDAO.insert(memo, (err, docs) => {
             if (err) return next(err);
             this.displayMemos(req, res, next);
         });

@@ -1,0 +1,34 @@
+﻿%% DFD застосунку NodeGoat (Employee Retirement Savings Management)
+flowchart LR
+    emp([Працівник]):::ext
+    adm([Адміністратор]):::ext
+    yahoo([Зовнішній сайт котирувань]):::ext
+
+    subgraph TB1[Межа довіри 1: вебзастосунок Node.js]
+        mw[P1 Express: сесії, CSRF, заголовки]
+        routes[P2 Обробники маршрутів]
+        dao[P3 Шар доступу до даних DAO]
+        tpl[P4 Рендеринг шаблонів Swig]
+        sess[(D1 Сховище сесій)]
+        logs[(D2 Журнал застосунку)]
+    end
+
+    subgraph TB2[Межа довіри 2: БД]
+        db[(D3 MongoDB: users, allocations, contributions, memos)]
+    end
+
+    emp -->|F1 HTTP: логін, форми, cookie| mw
+    adm -->|F2 HTTP: керування пільгами| mw
+    mw -->|F3 запит і сесія| routes
+    mw <-->|F4 дані сесії| sess
+    routes -->|F5 виклики DAO| dao
+    routes -->|F6 події входу| logs
+    dao -->|F7 запити MongoDB| db
+    db -->|F8 документи| dao
+    dao -->|F9 результати| routes
+    routes -->|F10 дані для шаблону| tpl
+    tpl -->|F11 HTML-відповідь| emp
+    tpl -->|F12 HTML-відповідь| adm
+    routes -.->|F13 перехід за котируванням| yahoo
+
+    classDef ext fill:#eeeeee,stroke:#333333;

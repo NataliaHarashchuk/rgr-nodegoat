@@ -29,3 +29,10 @@ test/e2e/videos/
 
 # ignore Snyk Code scanner files
 .dccache
+
+# TLS private keys
+*.key
+
+# Python cache
+__pycache__/
+*.pyc

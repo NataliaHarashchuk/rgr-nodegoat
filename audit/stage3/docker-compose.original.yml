@@ -1,0 +1,29 @@
+# Оригінальний код (коміт c5cb68a), http://127.0.0.1:4001. Запуск: audit/stage3/start-original.ps1
+name: rgr-original
+
+services:
+  web:
+    build: ../../../rgr-nodegoat-original
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/nodegoat
+    command: sh -c "until nc -z -w 2 mongo 27017 && node artifacts/db-reset.js && npm start; do sleep 2; done"
+    networks: [isolated]
+    depends_on: [mongo]
+
+  mongo:
+    image: mongo:4.4
+    user: mongodb
+    networks: [isolated]
+
+  gateway:
+    image: alpine/socat:1.8.0.0
+    command: TCP-LISTEN:4000,fork,reuseaddr TCP:web:4000
+    ports:
+      - "127.0.0.1:4001:4000"
+    networks: [isolated, published]
+    depends_on: [web]
+
+networks:
+  isolated:
+    internal: true
+  published: {}

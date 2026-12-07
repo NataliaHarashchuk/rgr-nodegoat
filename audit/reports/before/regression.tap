@@ -1,0 +1,2019 @@
+﻿docker :  Container rgr-old-web-1 Running 
+At line:8 char:1
++ docker compose -f "$sp\compose.yml" --profile test run --rm regressio ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container rgr-old-web-1 Running :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container rgr-old-mongo-1 Running 
+ Container rgr-old-regression-run-03481f630da1 Creating 
+ Container rgr-old-regression-run-03481f630da1 Created 
+TAP version 13
+# Subtest: R01 CWE-95: внески розбираються як числа, а не обчислюються
+not ok 1 - R01 CWE-95: внески розбираються як числа, а не обчислюються
+  ---
+  duration_ms: 10.224579
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:19:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input was expected to not match the regular expression /\beval\s*\(/. Input:
+    
+    'const ContributionsDAO = require("../data/contributions-dao").ContributionsDAO;\r\n' +
+      'const {\r\n' +
+      '    environmentalScripts\r\n' +
+      '} = require("../../config/config");\r\n' +
+      '\r\n' +
+      '/* The ContributionsHandler must be constructed with a connected db */\r\n' +
+      'function ContributionsHandler(db) {\r\n' +
+      '    "use strict";\r\n' +
+      '\r\n' +
+      '    const contributionsDAO = new ContributionsDAO(db);\r\n' +
+      '\r\n' +
+      '    this.displayContributions = (req, res, next) => {\r\n' +
+      '        const {\r\n' +
+      '            userId\r\n' +
+      '        } = req.session;\r\n' +
+      '\r\n' +
+      '        contributionsDAO.getByUserId(userId, (error, contrib) => {\r\n' +
+      '            if (error) return next(error);\r\n' +
+      '\r\n' +
+      '            contrib.userId = userId; //set for nav menu items\r\n' +
+      '            return res.render("contributions", {\r\n' +
+      '                ...contrib,\r\n' +
+      '                environmentalScripts\r\n' +
+      '            });\r\n' +
+      '        });\r\n' +
+      '    };\r\n' +
+      '\r\n' +
+      '    this.handleContributionsUpdate = (req, res, next) => {\r\n' +
+      '\r\n' +
+      '        /*jslint evil: true */\r\n' +
+      '        // Insecure use of eval() to parse inputs\r\n' +
+      '        const preTax = eval(req.body.preTax);\r\n' +
+      '        const afterTax = eval(req.body.afterTax);\r\n' +
+      '        const roth = eval(req.body.roth);\r\n' +
+      '\r\n' +
+      '        /*\r\n' +
+      '        //Fix for A1 -1 SSJS Injection attacks - uses alternate method to eval\r\n' +
+      '        const preTax = parseInt(req.body.preTax);\r\n' +
+      '        const afterTax = parseInt(req.body.afterTax);\r\n' +
+      '        const roth = parseInt(req.body.roth);\r\n' +
+      '        */\r\n' +
+      '        const {\r\n' +
+      '            userId\r\n' +
+      '        } = req.session;\r\n' +
+      '\r\n' +
+      '        //validate contributions\r\n' +
+      '        const validations = [isNaN(preTax), isNaN(afterTax), isNaN(roth), preTax < 0, afterTax < 0, roth < 0];\r\n' +
+      '        const isInvalid = validations.some(validation => validation);\r\n' +
+      '        if (isInvalid) {\r\n' +
+      '            return res.render("contributions", {\r\n' +
+      '                updateError: "Invalid contribution percentages",\r\n' +
+      '                userId,\r\n' +
+      '                environmentalScripts\r\n' +
+      '            });\r\n' +
+      '        }\r\n' +
+      '        // Prevent more than 30% contributions\r\n' +
+      '        if (preTax + afterTax + roth > 30) {\r\n' +
+      '            return res.render("contributions", {\r\n' +
+      '                updateError: "Contribution percentages cannot exceed 30 %",\r\n' +
+      '                userId,\r\n' +
+      '                environmentalScripts\r\n' +
+      '            });\r\n' +
+      '        }\r\n' +
+      '\r\n' +
+      '        contributionsDAO.update(userId, preTax, afterTax, roth, (err, contributions) => {\r\n' +
+      '\r\n' +
+      '            if (err) return next(err);\r\n' +
+      '\r\n' +
+      '            contributions.updateSuccess = true;\r\n' +
+      '            return res.render("contributions", {\r\n' +
+      '                ...contributions,\r\n' +
+      '                environmentalScripts\r\n' +
+      '            });\r\n' +
+      '        });\r\n' +
+      '\r\n' +
+      '    };\r\n' +
+      '\r\n' +
+      '}\r\n' +
+      '\r\n' +
+      'module.exports = ContributionsHandler;\r\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    const ContributionsDAO = require("../data/contributions-dao").ContributionsDAO;
+    const {
+        environmentalScripts
+    } = require("../../config/config");
+    
+    /* The ContributionsHandler must be constructed with a connected db */
+    function ContributionsHandler(db) {
+        "use strict";
+    
+        const contributionsDAO = new ContributionsDAO(db);
+    
+        this.displayContributions = (req, res, next) => {
+            const {
+                userId
+            } = req.session;
+    
+            contributionsDAO.getByUserId(userId, (error, contrib) => {
+                if (error) return next(error);
+    
+                contrib.userId = userId; //set for nav menu items
+                return res.render("contributions", {
+                    ...contrib,
+                    environmentalScripts
+                });
+            });
+        };
+    
+        this.handleContributionsUpdate = (req, res, next) => {
+    
+            /*jslint evil: true */
+            // Insecure use of eval() to parse inputs
+            const preTax = eval(req.body.preTax);
+            const afterTax = eval(req.body.afterTax);
+            const roth = eval(req.body.roth);
+    
+            /*
+            //Fix for A1 -1 SSJS Injection attacks - uses alternate method to eval
+            const preTax = parseInt(req.body.preTax);
+            const afterTax = parseInt(req.body.afterTax);
+            const roth = parseInt(req.body.roth);
+            */
+            const {
+                userId
+            } = req.session;
+    
+            //validate contributions
+            const validations = [isNaN(preTax), isNaN(afterTax), isNaN(roth), preTax < 0, afterTax < 0, roth < 0];
+            const isInvalid = validations.some(validation => validation);
+            if (isInvalid) {
+                return res.render("contributions", {
+                    updateError: "Invalid contribution percentages",
+                    userId,
+                    environmentalScripts
+                });
+            }
+            // Prevent more than 30% contributions
+            if (preTax + afterTax + roth > 30) {
+                return res.render("contributions", {
+                    updateError: "Contribution percentages cannot exceed 30 %",
+                    userId,
+                    environmentalScripts
+                });
+            }
+    
+            contributionsDAO.update(userId, preTax, afterTax, roth, (err, contributions) => {
+    
+                if (err) return next(err);
+    
+                contributions.updateSuccess = true;
+                return res.render("contributions", {
+                    ...contributions,
+                    environmentalScripts
+                });
+            });
+    
+        };
+    
+    }
+    
+    module.exports = ContributionsHandler;
+    
+  operator: 'doesNotMatch'
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:20:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: R02 CWE-943: поріг приймає лише число, $where не використовується
+not ok 2 - R02 CWE-943: поріг приймає лише число, $where не використовується
+  ---
+  duration_ms: 5.066243
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:29:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input was expected to not match the regular expression /\$where/. Input:
+    
+    'const UserDAO = require("./user-dao").UserDAO;\r\n' +
+      '\r\n' +
+      '/* The AllocationsDAO must be constructed with a connected database object */\r\n' +
+      'const AllocationsDAO = function(db){\r\n' +
+      '\r\n' +
+      '    "use strict";\r\n' +
+      '\r\n' +
+      '    /* If this constructor is called without the "new" operator, "this" points\r\n' +
+      '     * to the global object. Log a warning and call it correctly. */\r\n' +
+      '    if (false === (this instanceof AllocationsDAO)) {\r\n' +
+      `        console.log("Warning: AllocationsDAO constructor called without 'new' operator");\r\n` +
+      '        return new AllocationsDAO(db);\r\n' +
+      '    }\r\n' +
+      '\r\n' +
+      '    const allocationsCol = db.collection("allocations");\r\n' +
+      '    const userDAO = new UserDAO(db);\r\n' +
+      '\r\n' +
+      '    this.update = (userId, stocks, funds, bonds, callback) => {\r\n' +
+      '        const parsedUserId = parseInt(userId);\r\n' +
+      '\r\n' +
+      '        // Create allocations document\r\n' +
+      '        const allocations = {\r\n' +
+      '            userId: userId,\r\n' +
+      '            stocks: stocks,\r\n' +
+      '            funds: funds,\r\n' +
+      '            bonds: bonds\r\n' +
+      '        };\r\n' +
+      '\r\n' +
+      '        allocationsCol.update({\r\n' +
+      '            userId: parsedUserId\r\n' +
+      '        }, allocations, {\r\n' +
+      '            upsert: true\r\n' +
+      '        }, err => {\r\n' +
+      '\r\n' +
+      '            if (!err) {\r\n' +
+      '\r\n' +
+      '                console.log("Updated allocations");\r\n' +
+      '\r\n' +
+      '                userDAO.getUserById(userId, (err, user) => {\r\n' +
+      '\r\n' +
+      '                    if (err) return callback(err, null);\r\n' +
+      '\r\n' +
+      '                    // add user details\r\n' +
+      '                    allocations.userId = userId;\r\n' +
+      '                    allocations.userName = user.userName;\r\n' +
+      '                    allocations.firstName = user.firstName;\r\n' +
+      '                    allocations.lastName = user.lastName;\r\n' +
+      '\r\n' +
+      '                    return callback(null, allocations);\r\n' +
+      '                });\r\n' +
+      '            }\r\n' +
+      '\r\n' +
+      '            return callback(err, null);\r\n' +
+      '        });\r\n' +
+      '    };\r\n' +
+      '\r\n' +
+      '    this.getByUserIdAndThreshold = (userId, threshold, callback) => {\r\n' +
+      '        const parsedUserId = parseInt(userId);\r\n' +
+      '\r\n' +
+      '        const searchCriteria = () => {\r\n' +
+      '\r\n' +
+      '            if (threshold) {\r\n' +
+      '                /*\r\n' +
+      '                // Fix for A1 - 2 NoSQL Injection - escape the threshold parameter properly\r\n' +
+      "                // Fix this NoSQL Injection which doesn't sanitze the input parameter 'threshold' and allows attackers\r\n" +
+      '                // to inject arbitrary javascript code into the NoSQL query:\r\n' +
+      "                // 1. 0';while(true){}'\r\n" +
+      "                // 2. 1'; return 1 == '1\r\n" +
+      '                // Also implement fix in allocations.html for UX.                             \r\n' +
+      '                const parsedThreshold = parseInt(threshold, 10);\r\n' +
+      '                \r\n' +
+      '                if (parsedThreshold >= 0 && parsedThreshold <= 99) {\r\n' +
+      '                    return {$where: `this.userId == ${parsedUserId} && this.stocks > ${parsedThreshold}`};\r\n' +
+      '                }\r\n' +
+      '                throw `The user supplied threshold: ${parsedThreshold} was not valid.`;\r\n' +
+      '                */\r\n' +
+      '                return {\r\n' +
+      "                    $where: `this.userId == ${parsedUserId} && this.stocks > '${threshold}'`\r\n" +
+      '                };\r\n' +
+      '            }\r\n' +
+      '            return {\r\n' +
+      '                userId: parsedUserId\r\n' +
+      '            };\r\n' +
+      '        };\r\n' +
+      '\r\n' +
+      '        allocationsCol.find(searchCriteria()).toArray((err, allocations) => {\r\n' +
+      '            if (err) return callback(err, null);\r\n' +
+      '            if (!allocations.length) return callback("ERROR: No allocations found for the user", null);\r\n' +
+      '\r\n' +
+      '            let doneCounter = 0;\r\n' +
+      '            const userAllocations = [];\r\n' +
+      '\r\n' +
+      '            allocations.forEach( alloc => {\r\n' +
+      '                userDAO.getUserById(alloc.userId, (err, user) => {\r\n' +
+      '                    if (err) return callback(err, null);\r\n' +
+      '\r\n' +
+      '                    alloc.userName = user.userName;\r\n' +
+      '                    alloc.firstName = user.firstName;\r\n' +
+      '                    alloc.lastName = user.lastName;\r\n' +
+      '\r\n' +
+      '                    doneCounter += 1;\r\n' +
+      '                    userAllocations.push(alloc);\r\n' +
+      '\r\n' +
+      '                    if (doneCounter === allocations.length) {\r\n' +
+      '                        callback(null, userAllocations);\r\n' +
+      '                    }\r\n' +
+      '                });\r\n' +
+      '            });\r\n' +
+      '        });\r\n' +
+      '    };\r\n' +
+      '\r\n' +
+      '};\r\n' +
+      '\r\n' +
+      'module.exports.AllocationsDAO = AllocationsDAO;\r\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    const UserDAO = require("./user-dao").UserDAO;
+    
+    /* The AllocationsDAO must be constructed with a connected database object */
+    const AllocationsDAO = function(db){
+    
+        "use strict";
+    
+        /* If this constructor is called without the "new" operator, "this" points
+         * to the global object. Log a warning and call it correctly. */
+        if (false === (this instanceof AllocationsDAO)) {
+            console.log("Warning: AllocationsDAO constructor called without 'new' operator");
+            return new AllocationsDAO(db);
+        }
+    
+        const allocationsCol = db.collection("allocations");
+        const userDAO = new UserDAO(db);
+    
+        this.update = (userId, stocks, funds, bonds, callback) => {
+            const parsedUserId = parseInt(userId);
+    
+            // Create allocations document
+            const allocations = {
+                userId: userId,
+                stocks: stocks,
+                funds: funds,
+                bonds: bonds
+            };
+    
+            allocationsCol.update({
+                userId: parsedUserId
+            }, allocations, {
+                upsert: true
+            }, err => {
+    
+                if (!err) {
+    
+                    console.log("Updated allocations");
+    
+                    userDAO.getUserById(userId, (err, user) => {
+    
+                        if (err) return callback(err, null);
+    
+                        // add user details
+                        allocations.userId = userId;
+                        allocations.userName = user.userName;
+                        allocations.firstName = user.firstName;
+                        allocations.lastName = user.lastName;
+    
+                        return callback(null, allocations);
+                    });
+                }
+    
+                return callback(err, null);
+            });
+        };
+    
+        this.getByUserIdAndThreshold = (userId, threshold, callback) => {
+            const parsedUserId = parseInt(userId);
+    
+            const searchCriteria = () => {
+    
+                if (threshold) {
+                    /*
+                    // Fix for A1 - 2 NoSQL Injection - escape the threshold parameter properly
+                    // Fix this NoSQL Injection which doesn't sanitze the input parameter 'threshold' and allows attackers
+                    // to inject arbitrary javascript code into the NoSQL query:
+                    // 1. 0';while(true){}'
+                    // 2. 1'; return 1 == '1
+                    // Also implement fix in allocations.html for UX.                             
+                    const parsedThreshold = parseInt(threshold, 10);
+                    
+                    if (parsedThreshold >= 0 && parsedThreshold <= 99) {
+                        return {$where: `this.userId == ${parsedUserId} && this.stocks > ${parsedThreshold}`};
+                    }
+                    throw `The user supplied threshold: ${parsedThreshold} was not valid.`;
+                    */
+                    return {
+                        $where: `this.userId == ${parsedUserId} && this.stocks > '${threshold}'`
+                    };
+                }
+                return {
+                    userId: parsedUserId
+                };
+            };
+    
+            allocationsCol.find(searchCriteria()).toArray((err, allocations) => {
+                if (err) return callback(err, null);
+                if (!allocations.length) return callback("ERROR: No allocations found for the user", null);
+    
+                let doneCounter = 0;
+                const userAllocations = [];
+    
+                allocations.forEach( alloc => {
+                    userDAO.getUserById(alloc.userId, (err, user) => {
+                        if (err) return callback(err, null);
+    
+                        alloc.userName = user.userName;
+                        alloc.firstName = user.firstName;
+                        alloc.lastName = user.lastName;
+    
+                        doneCounter += 1;
+                        userAllocations.push(alloc);
+    
+                        if (doneCounter === allocations.length) {
+                            callback(null, userAllocations);
+                        }
+                    });
+                });
+            });
+        };
+    
+    };
+    
+    module.exports.AllocationsDAO = AllocationsDAO;
+    
+  operator: 'doesNotMatch'
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:30:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: R03 CWE-639: розподіл активів показується лише власнику сесії
+not ok 3 - R03 CWE-639: розподіл активів показується лише власнику сесії
+  ---
+  duration_ms: 133.917462
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:36:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /John/. Input:
+    
+    '<!DOCTYPE html>\n' +
+      '<html lang="en">\n' +
+      '\n' +
+      '<head>\n' +
+      '    <meta charset="utf-8">\n' +
+      '    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n' +
+      '    <meta name="description" content="">\n' +
+      '    <meta name="author" content="">\n' +
+      '\n' +
+      '    <title>OWASP Node.js Goat Project</title>\n' +
+      '\n' +
+      '    <!-- Bootstrap core CSS -->\n' +
+      '    <link href="/vendor/bootstrap/bootstrap.css" rel="stylesheet">\n' +
+      '\n' +
+      '    <!-- Add custom CSS here -->\n' +
+      '    <link href="/vendor/theme/sb-admin.css" rel="stylesheet">\n' +
+      '    <link rel="stylesheet" href="/vendor/theme/font-awesome/css/font-awesome.min.css">\n' +
+      '    <link rel="stylesheet" href="/vendor/bootstrap/bootstrap-tour.css">\n' +
+      '    <!--[if lt IE 9]><script src="/vendor/html5shiv.js"><![endif]-->\n' +
+      '</head>\n' +
+      '\n' +
+      '<body>\n' +
+      '\n' +
+      '    <div id="wrapper">\n' +
+      '\n' +
+      '        <!-- Sidebar -->\n' +
+      '        <nav class="navbar navbar-inverse navbar-fixed-top" role="navigation">\n' +
+      '            <!-- Brand and toggle get grouped for better mobile display -->\n' +
+      '            <div class="navbar-header">\n' +
+      '                <button type="button" class="navbar-toggle" data-toggle="collapse" data-target=".navbar-ex1-collapse">\n' +
+      '                    <span class="sr-only">Toggle navigation</span>\n' +
+      '                    <span class="icon-bar"></span>\n' +
+      '                    <span class="icon-bar"></span>\n' +
+      '                    <span class="icon-bar"></span>\n' +
+      '                </button>\n' +
+      '                <a class="navbar-brand" href="/dashboard">\n' +
+      '                    <span style="font-size: x-large">\n' +
+      '                        <span class="fa fa-bullseye"></span>Retire<b>Easy</b>\n' +
+      '                    </span>\n' +
+      '                    <span style="font-size: medium">Employee Retirement Savings Management</span>\n' +
+      '                </a>\n' +
+      '            </div>\n' +
+      '\n' +
+      '            <!--  Nav Links-->\n' +
+      '            <div class="collapse navbar-collapse navbar-ex1-collapse">\n' +
+      '                <!--  side nav -->\n' +
+      '                <ul class="nav navbar-nav side-nav">\n' +
+      '                    \n' +
+      '                    <li><a id="dashboard-menu-link" href="/"><i class="fa fa-dashboard"></i> Dashboard</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="contributions-menu-link" href="/contributions"><i class="fa fa-bar-chart-o"></i> Contributions</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="allocations-menu-link" href="/allocations/3"><i class="fa fa-table"></i> Allocations</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="memos-menu-link" href="/memos"><i class="fa fa-table"></i> Memos</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="profile-menu-link" href="/profile"><i class="fa fa-user"></i> Profile</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="learn-menu-link" target="_blank" href="/learn?url=https://www.khanacademy.org/economics-finance-domain/core-finance/investment-vehicles-tutorial/ira-401ks/v/traditional-iras"><i class="fa fa-edit"></i> Learning Resources</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="research-menu-link" href="/research"><i class="fa fa-table"></i> Research</a>\n' +
+      '                    </li>\n' +
+      '                    \n' +
+      '                    <li><a id="logout-menu-link" href="/logout"><i class="fa fa-power-off"></i> Logout</a>\n' +
+      '                    </li>\n' +
+      '                </ul>\n' +
+      '\n' +
+      '                <!-- top nav -->\n' +
+      '                <ul class="nav navbar-nav navbar-right navbar-user">\n' +
+      '\n' +
+      '                    <li class="dropdown user-dropdown">\n' +
+      '                        <a href="#" class="dropdown-toggle" data-toggle="dropdown"><i class="fa fa-user"></i>   <b class="caret"></b></a>\n' +
+      '                        <ul class="dropdown-menu">\n' +
+      '                            \n' +
+      '                            <li><a href="/profile"><i class="fa fa-user"></i> Profile</a>\n' +
+      '                            </li>\n' +
+      '                            <li class="divider"></li>\n' +
+      '                            \n' +
+      '                            <li><a href="/logout"><i class="fa fa-power-off"></i> Log Out</a>\n' +
+      '                            </li>\n' +
+      '                        </ul>\n' +
+      '                    </li>\n' +
+      '                </ul>\n' +
+      '            </div>\n' +
+      '            <!-- /.navbar-collapse -->\n' +
+      '        </nav>\n' +
+      '\n' +
+      '        <div id="page-wrapper">\n' +
+      '\n' +
+      '            <div class="row">\n' +
+      '                <div class="col-lg-12">\n' +
+      '                    <!-- <h1> <small>Allocations</small></h1> -->\n' +
+      '                    <ol class="breadcrumb">\n' +
+      '                        <li class="active"><i class="fa"></i> Allocations</li>\n' +
+      '                    </ol>\n' +
+      '                </div>\n' +
+      '            </div>\n' +
+      '            <!-- /.row -->\n' +
+      '\n' +
+      '            \n' +
+      '\n' +
+      '<div class="row">\n' +
+      '    <div class="col-lg-12">\n' +
+      '\n' +
+      '        <div class="panel panel-default">\n' +
+      '            <div class="panel-heading">\n' +
+      '                <h3 class="panel-title">\n' +
+      '                    Filter Assets based on Stock Performance\n' +
+      '                </h3>\n' +
+      '            </div>\n' +
+      '\n' +
+      '            <div class="panel-body">\n' +
+      '\n' +
+      '                <form action="/allocations/3" method="get" role="search">\n' +
+      '                    <div class="form-group">\n' +
+      '                        <!--Fix for A1 - 2 NoSQL Injection - Provide validation for input.\n' +
+      '                        Adhering to defence in depth, on the front-end mostly for UX.\n' +
+      '                        The attacker, or user should not be able to enter anything other than 0-99.              \n' +
+      '                        Also implement fix in allocations-dao.js-->\n' +
+      '                        <!--<input type="number" min="0" max="99" class="form-control" placeholder="Stocks Threshold" name="threshold" />-->\n' +
+      '                        <input type="text" class="form-control" placeholder="Stocks Threshold" name="threshold" />\n' +
+      '                        <p class="help-block">Using above threshold value, it will return all assets allocation above the specified stocks percentage number.</p>\n' +
+      '                    </div>\n' +
+      '\n' +
+      '                    <button type="submit" class="btn btn-primary">Submit</button>\n' +
+      '                </form>\n' +
+      '\n' +
+      '            </div>\n' +
+      '        </div>\n' +
+      '\n' +
+      '        \n' +
+      '        <div class="panel panel-info">\n' +
+      '            <div class="panel-heading">\n' +
+      '                <strong>Asset Allocations for Will Smith</strong>\n' +
+      '            </div>\n' +
+      '            <div class="panel-body">\n' +
+      '                <p>Domestic Stocks :\n' +
+      '                    <strong>7 %</strong>\n' +
+      '                </p>\n' +
+      '                <p>Funds:\n' +
+      '                    <strong>13 %</strong>\n' +
+      '                </p>\n' +
+      '                <p>Bonds:\n' +
+      '                    <strong>80 %</strong>\n' +
+      '                </p>\n' +
+      '            </div>\n' +
+      '        </div>\n' +
+      '        \n' +
+      '\n' +
+      '    </div>\n' +
+      '</div>\n' +
+      '\n' +
+      '\n' +
+      '        </div>\n' +
+      '        <!-- /#page-wrapper -->\n' +
+      '    </div>\n' +
+      '    <!-- /#wrapper -->\n' +
+      '\n' +
+      '    <!-- Bootstrap core JavaScript -->\n' +
+      '    <script src="/vendor/jquery.min.js"></script>\n' +
+      '    <script src="/vendor/bootstrap/bootstrap.js"></script>\n' +
+      '    <script src="/vendor/bootstrap/bootstrap-tour.js"></script>\n' +
+      '\n' +
+      '    <!-- Page Specific Plugins -->\n' +
+      '    <script src="/vendor/chart/raphael-min.js"></script>\n' +
+      '    <script src="/vendor/chart/morris-0.4.3.min.js"></script>\n' +
+      '\n' +
+      '    <script src="/js/chart/chart-data-morris.js"></script>\n' +
+      '\n' +
+      '    <!-- tour steps related js -->\n' +
+      '    <script src="/js/tour/redirects-steps.js"></script>\n' +
+      '\n' +
+      '    <!-- Load environmental scripts such as live reload -->\n' +
+      '    \n' +
+      `    <script>document.write("<script src='http://" + (location.host || "localhost").split(":")[0] + ":35729/livereload.js'></" + "script>");</script>\n` +
+      '    \n' +
+      '\n' +
+      '</body>\n' +
+      '\n' +
+      '</html>'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    <!DOCTYPE html>
+    <html lang="en">
+    
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="description" content="">
+        <meta name="author" content="">
+    
+        <title>OWASP Node.js Goat Project</title>
+    
+        <!-- Bootstrap core CSS -->
+        <link href="/vendor/bootstrap/bootstrap.css" rel="stylesheet">
+    
+        <!-- Add custom CSS here -->
+        <link href="/vendor/theme/sb-admin.css" rel="stylesheet">
+        <link rel="stylesheet" href="/vendor/theme/font-awesome/css/font-awesome.min.css">
+        <link rel="stylesheet" href="/vendor/bootstrap/bootstrap-tour.css">
+        <!--[if lt IE 9]><script src="/vendor/html5shiv.js"><![endif]-->
+    </head>
+    
+    <body>
+    
+        <div id="wrapper">
+    
+            <!-- Sidebar -->
+            <nav class="navbar navbar-inverse navbar-fixed-top" role="navigation">
+                <!-- Brand and toggle get grouped for better mobile display -->
+                <div class="navbar-header">
+                    <button type="button" class="navbar-toggle" data-toggle="collapse" data-target=".navbar-ex1-collapse">
+                        <span class="sr-only">Toggle navigation</span>
+                        <span class="icon-bar"></span>
+                        <span class="icon-bar"></span>
+                        <span class="icon-bar"></span>
+                    </button>
+                    <a class="navbar-brand" href="/dashboard">
+                        <span style="font-size: x-large">
+                            <span class="fa fa-bullseye"></span>Retire<b>Easy</b>
+                        </span>
+                        <span style="font-size: medium">Employee Retirement Savings Management</span>
+                    </a>
+                </div>
+    
+                <!--  Nav Links-->
+                <div class="collapse navbar-collapse navbar-ex1-collapse">
+                    <!--  side nav -->
+                    <ul class="nav navbar-nav side-nav">
+                        
+                        <li><a id="dashboard-menu-link" href="/"><i class="fa fa-dashboard"></i> Dashboard</a>
+                        </li>
+                        <li><a id="contributions-menu-link" href="/contributions"><i class="fa fa-bar-chart-o"></i> Contributions</a>
+                        </li>
+                        <li><a id="allocations-menu-link" href="/allocations/3"><i class="fa fa-table"></i> Allocations</a>
+                        </li>
+                        <li><a id="memos-menu-link" href="/memos"><i class="fa fa-table"></i> Memos</a>
+                        </li>
+                        <li><a id="profile-menu-link" href="/profile"><i class="fa fa-user"></i> Profile</a>
+                        </li>
+                        <li><a id="learn-menu-link" target="_blank" href="/learn?url=https://www.khanacademy.org/economics-finance-domain/core-finance/investment-vehicles-tutorial/ira-401ks/v/traditional-iras"><i class="fa fa-edit"></i> Learning Resources</a>
+                        </li>
+                        <li><a id="research-menu-link" href="/research"><i class="fa fa-table"></i> Research</a>
+                        </li>
+                        
+                        <li><a id="logout-menu-link" href="/logout"><i class="fa fa-power-off"></i> Logout</a>
+                        </li>
+                    </ul>
+    
+                    <!-- top nav -->
+                    <ul class="nav navbar-nav navbar-right navbar-user">
+    
+                        <li class="dropdown user-dropdown">
+                            <a href="#" class="dropdown-toggle" data-toggle="dropdown"><i class="fa fa-user"></i>   <b class="caret"></b></a>
+                            <ul class="dropdown-menu">
+                                
+                                <li><a href="/profile"><i class="fa fa-user"></i> Profile</a>
+                                </li>
+                                <li class="divider"></li>
+                                
+                                <li><a href="/logout"><i class="fa fa-power-off"></i> Log Out</a>
+                                </li>
+                            </ul>
+                        </li>
+                    </ul>
+                </div>
+                <!-- /.navbar-collapse -->
+            </nav>
+    
+            <div id="page-wrapper">
+    
+                <div class="row">
+                    <div class="col-lg-12">
+                        <!-- <h1> <small>Allocations</small></h1> -->
+                        <ol class="breadcrumb">
+                            <li class="active"><i class="fa"></i> Allocations</li>
+                        </ol>
+                    </div>
+                </div>
+                <!-- /.row -->
+    
+                
+    
+    <div class="row">
+        <div class="col-lg-12">
+    
+            <div class="panel panel-default">
+                <div class="panel-heading">
+                    <h3 class="panel-title">
+                        Filter Assets based on Stock Performance
+                    </h3>
+                </div>
+    
+                <div class="panel-body">
+    
+                    <form action="/allocations/3" method="get" role="search">
+                        <div class="form-group">
+                            <!--Fix for A1 - 2 NoSQL Injection - Provide validation for input.
+                            Adhering to defence in depth, on the front-end mostly for UX.
+                            The attacker, or user should not be able to enter anything other than 0-99.              
+                            Also implement fix in allocations-dao.js-->
+                            <!--<input type="number" min="0" max="99" class="form-control" placeholder="Stocks Threshold" name="threshold" />-->
+                            <input type="text" class="form-control" placeholder="Stocks Threshold" name="threshold" />
+                            <p class="help-block">Using above threshold value, it will return all assets allocation above the specified stocks percentage number.</p>
+                        </div>
+    
+                        <button type="submit" class="btn btn-primary">Submit</button>
+                    </form>
+    
+                </div>
+            </div>
+    
+            
+            <div class="panel panel-info">
+                <div class="panel-heading">
+                    <strong>Asset Allocations for Will Smith</strong>
+                </div>
+                <div class="panel-body">
+                    <p>Domestic Stocks :
+                        <strong>7 %</strong>
+                    </p>
+                    <p>Funds:
+                        <strong>13 %</strong>
+                    </p>
+                    <p>Bonds:
+                        <strong>80 %</strong>
+                    </p>
+                </div>
+            </div>
+            
+    
+        </div>
+    </div>
+    
+    
+            </div>
+            <!-- /#page-wrapper -->
+        </div>
+        <!-- /#wrapper -->
+    
+        <!-- Bootstrap core JavaScript -->
+        <script src="/vendor/jquery.min.js"></script>
+        <script src="/vendor/bootstrap/bootstrap.js"></script>
+        <script src="/vendor/bootstrap/bootstrap-tour.js"></script>
+    
+        <!-- Page Specific Plugins -->
+        <script src="/vendor/chart/raphael-min.js"></script>
+        <script src="/vendor/chart/morris-0.4.3.min.js"></script>
+    
+        <script src="/js/chart/chart-data-morris.js"></script>
+    
+        <!-- tour steps related js -->
+        <script src="/js/tour/redirects-steps.js"></script>
+    
+        <!-- Load environmental scripts such as live reload -->
+        
+        <script>document.write("<script src='http://" + (location.host || "localhost").split(":")[0] + ":35729/livereload.js'></" + "script>");</script>
+        
+    
+    </body>
+    
+    </html>
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:39:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R04 CWE-285: сторінка пільг доступна лише адміністратору
+not ok 4 - R04 CWE-285: сторінка пільг доступна лише адміністратору
+  ---
+  duration_ms: 80.659298
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:43:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    200 !== 302
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 302
+  actual: 200
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:45:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R05 CWE-79: дані користувача екрануються у відповіді
+not ok 5 - R05 CWE-79: дані користувача екрануються у відповіді
+  ---
+  duration_ms: 100.217506
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:58:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(!page.text.includes(marker))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:63:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R06 CWE-79: Markdown у нотатках очищується від активного HTML
+ok 6 - R06 CWE-79: Markdown у нотатках очищується від активного HTML
+  ---
+  duration_ms: 153.745732
+  type: 'test'
+  ...
+# Subtest: R07 CWE-601: /learn не переспрямовує на сторонні адреси
+not ok 7 - R07 CWE-601: /learn не переспрямовує на сторонні адреси
+  ---
+  duration_ms: 65.034717
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:76:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(!String(res.headers.get("location")).includes("example.invalid"))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:80:16)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R08 CWE-918: адресу дослідження визначає сервер
+not ok 8 - R08 CWE-918: адресу дослідження визначає сервер
+  ---
+  duration_ms: 5082.26561
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:85:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + null
+    - 'https://finance.yahoo.com/quote/AAPL'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'https://finance.yahoo.com/quote/AAPL'
+  actual: ~
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:88:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R09 CWE-352: зміна стану без токена CSRF відхиляється
+not ok 9 - R09 CWE-352: зміна стану без токена CSRF відхиляється
+  ---
+  duration_ms: 76.067073
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:92:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    200 !== 403
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 403
+  actual: 200
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:94:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R10 CWE-1004/CWE-384: cookie захищений, ідентифікатор змінюється після входу
+not ok 10 - R10 CWE-1004/CWE-384: cookie захищений, ідентифікатор змінюється після входу
+  ---
+  duration_ms: 62.324806
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:97:1'
+  failureType: 'testCodeFailure'
+  error: 'очікується cookie sessionId'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:103:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R11 CWE-256/CWE-521: паролі хешуються, слабкий пароль відхиляється
+not ok 11 - R11 CWE-256/CWE-521: паролі хешуються, слабкий пароль відхиляється
+  ---
+  duration_ms: 23.363827
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:109:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /Password must be/. Input:
+    
+    '<!DOCTYPE html>\n' +
+      '<html lang="en">\n' +
+      '\n' +
+      '<head>\n' +
+      '    <meta charset="utf-8">\n' +
+      '    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n' +
+      '    <meta name="description" content="">\n' +
+      '    <meta name="author" content="">\n' +
+      '\n' +
+      '    <title>OWASP Node.js Goat Project</title>\n' +
+      '\n' +
+      '    <!-- Bootstrap core CSS -->\n' +
+      '    <link href="/vendor/bootstrap/bootstrap.css" rel="stylesheet">\n' +
+      '\n' +
+      '    <!-- Add custom CSS here -->\n' +
+      '    <link href="/vendor/theme/sb-admin.css" rel="stylesheet">\n' +
+      '    <link rel="stylesheet" href="/vendor/theme/font-awesome/css/font-awesome.min.css">\n' +
+      '    <link rel="stylesheet" href="/vendor/bootstrap/bootstrap-tour.css">\n' +
+      '    <!--[if lt IE 9]><script src="/vendor/html5shiv.js"><![endif]-->\n' +
+      '</head>\n' +
+      '\n' +
+      '<body>\n' +
+      '\n' +
+      '    <div id="wrapper">\n' +
+      '\n' +
+      '        <!-- Sidebar -->\n' +
+      '        <nav class="navbar navbar-inverse navbar-fixed-top" role="navigation">\n' +
+      '            <!-- Brand and toggle get grouped for better mobile display -->\n' +
+      '            <div class="navbar-header">\n' +
+      '                <button type="button" class="navbar-toggle" data-toggle="collapse" data-target=".navbar-ex1-collapse">\n' +
+      '                    <span class="sr-only">Toggle navigation</span>\n' +
+      '                    <span class="icon-bar"></span>\n' +
+      '                    <span class="icon-bar"></span>\n' +
+      '                    <span class="icon-bar"></span>\n' +
+      '                </button>\n' +
+      '                <a class="navbar-brand" href="/dashboard">\n' +
+      '                    <span style="font-size: x-large">\n' +
+      '                        <span class="fa fa-bullseye"></span>Retire<b>Easy</b>\n' +
+      '                    </span>\n' +
+      '                    <span style="font-size: medium">Employee Retirement Savings Management</span>\n' +
+      '                </a>\n' +
+      '            </div>\n' +
+      '\n' +
+      '            <!--  Nav Links-->\n' +
+      '            <div class="collapse navbar-collapse navbar-ex1-collapse">\n' +
+      '                <!--  side nav -->\n' +
+      '                <ul class="nav navbar-nav side-nav">\n' +
+      '                    \n' +
+      '                    <li><a id="dashboard-menu-link" href="/"><i class="fa fa-dashboard"></i> Dashboard</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="contributions-menu-link" href="/contributions"><i class="fa fa-bar-chart-o"></i> Contributions</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="allocations-menu-link" href="/allocations/4"><i class="fa fa-table"></i> Allocations</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="memos-menu-link" href="/memos"><i class="fa fa-table"></i> Memos</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="profile-menu-link" href="/profile"><i class="fa fa-user"></i> Profile</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="learn-menu-link" target="_blank" href="/learn?url=https://www.khanacademy.org/economics-finance-domain/core-finance/investment-vehicles-tutorial/ira-401ks/v/traditional-iras"><i class="fa fa-edit"></i> Learning Resources</a>\n' +
+      '                    </li>\n' +
+      '                    <li><a id="research-menu-link" href="/research"><i class="fa fa-table"></i> Research</a>\n' +
+      '                    </li>\n' +
+      '                    \n' +
+      '                    <li><a id="logout-menu-link" href="/logout"><i class="fa fa-power-off"></i> Logout</a>\n' +
+      '                    </li>\n' +
+      '                </ul>\n' +
+      '\n' +
+      '                <!-- top nav -->\n' +
+      '                <ul class="nav navbar-nav navbar-right navbar-user">\n' +
+      '\n' +
+      '                    <li class="dropdown user-dropdown">\n' +
+      '                        <a href="#" class="dropdown-toggle" data-toggle="dropdown"><i class="fa fa-user"></i> Reg Test <b class="caret"></b></a>\n' +
+      '                        <ul class="dropdown-menu">\n' +
+      '                            \n' +
+      '                            <li><a href="/profile"><i class="fa fa-user"></i> Profile</a>\n' +
+      '                            </li>\n' +
+      '                            <li class="divider"></li>\n' +
+      '                            \n' +
+      '                            <li><a href="/logout"><i class="fa fa-power-off"></i> Log Out</a>\n' +
+      '                            </li>\n' +
+      '                        </ul>\n' +
+      '                    </li>\n' +
+      '                </ul>\n' +
+      '            </div>\n' +
+      '            <!-- /.navbar-collapse -->\n' +
+      '        </nav>\n' +
+      '\n' +
+      '        <div id="page-wrapper">\n' +
+      '\n' +
+      '            <div class="row">\n' +
+      '                <div class="col-lg-12">\n' +
+      '                    <!-- <h1> <small>Dashboard</small></h1> -->\n' +
+      '                    <ol class="breadcrumb">\n' +
+      '                        <li class="active"><i class="fa"></i> Dashboard</li>\n' +
+      '                    </ol>\n' +
+      '                </div>\n' +
+      '            </div>\n' +
+      '            <!-- /.row -->\n' +
+      '\n' +
+      '            \n' +
+      '<div class="row">\n' +
+      '    <div class="col-lg-12">\n' +
+      '        <div class="panel panel-danger">\n' +
+      '            <div class="panel-heading">\n' +
+      '                <div class="row">\n' +
+      '                    <div class="col-xs-1">\n' +
+      '                        <i class="fa fa-comments fa-5x"></i>\n' +
+      '                    </div>\n' +
+      '                    <div class="col-xs-11">\n' +
+      '                        <p class="announcement-text">Experts recommend having <b>80%</b> income replacement saved for retirement. You are estimated to have <b>61%</b> income replacement given your current information and contribution rate.</p>\n' +
+      `                        <p class="announcement-text">The amount you're contributing to your retirement plan really does matter. Consider changing your contribution rate.</p>\n` +
+      '                    </div>\n' +
+      '                </div>\n' +
+      '            </div>\n' +
+      '            <a href="/contributions">\n' +
+      '                <div class="panel-footer announcement-bottom">\n' +
+      '                    <div class="row">\n' +
+      '                        <div class="col-xs-6">\n' +
+      '                            Update Contributions\n' +
+      '                        </div>\n' +
+      '                        <div class="col-xs-6 text-right">\n' +
+      '                            <i class="fa fa-arrow-circle-right"></i>\n' +
+      '                        </div>\n' +
+      '                    </div>\n' +
+      '                </div>\n' +
+      '            </a>\n' +
+      '        </div>\n' +
+      '    </div>\n' +
+      '</div>\n' +
+      '<div class="row">\n' +
+      '    <div class="col-lg-4">\n' +
+      '        <div class="panel panel-success">\n' +
+      '            <div class="panel-heading">\n' +
+      '                <div class="row">\n' +
+      '                    <div class="col-xs-1">\n' +
+      '                        <i class="fa fa-usd fa-5x"></i>\n' +
+      '                    </div>\n' +
+      '                    <div class="col-xs-11">\n' +
+      '                        <p class="announcement-heading text-right">$89,925.12</p>\n' +
+      '                        <p class="announcement-text">Total Retirement Savings</p>\n' +
+      '                    </div>\n' +
+      '                </div>\n' +
+      '            </div>\n' +
+      '            <a href="#">\n' +
+      '                <div class="panel-footer announcement-bottom">\n' +
+      '                    <div class="row">\n' +
+      '                        <div class="col-xs-3">\n' +
+      '\n' +
+      '                        </div>\n' +
+      '                        <div class="col-xs-9 text-right">\n' +
+      '\n' +
+      '                        </div>\n' +
+      '                    </div>\n' +
+      '                </div>\n' +
+      '            </a>\n' +
+      '        </div>\n' +
+      '    </div>\n' +
+      '    <div class="col-lg-4">\n' +
+      '        <div class="panel panel-warning">\n' +
+      '            <div class="panel-heading">\n' +
+      '                <div class="row">\n' +
+      '                    <div class="col-xs-1">\n' +
+      '                        <i class="fa fa-check fa-5x"></i>\n' +
+      '                    </div>\n' +
+      '                    <div class="col-xs-11">\n' +
+      '                        <p class="announcement-heading text-right">$20,600</p>\n' +
+      '                        <p class="announcement-text">Required Retirement Income / Month</p>\n' +
+      '                    </div>\n' +
+      '                </div>\n' +
+      '            </div>\n' +
+      '            <a href="#">\n' +
+      '                <div class="panel-footer announcement-bottom">\n' +
+      '\n' +
+      '                </div>\n' +
+      '            </a>\n' +
+      '        </div>\n' +
+      '    </div>\n' +
+      '    <div class="col-lg-4">\n' +
+      '        <div class="panel panel-danger">\n' +
+      '            <div class="panel-heading">\n' +
+      '                <div class="row">\n' +
+      '                    <div class="col-xs-1">\n' +
+      '                        <i class="fa fa-tasks fa-5x"></i>\n' +
+      '                    </div>\n' +
+      '                    <div class="col-xs-11">\n' +
+      '                        <p class="announcement-heading text-right">$15,630</p>\n' +
+      '                        <p class="announcement-text">Estimated Retirement Income / Month</p>\n' +
+      '                    </div>\n' +
+      '                </div>\n' +
+      '            </div>\n' +
+      '            <a href="#">\n' +
+      '                <div class="panel-footer announcement-bottom">\n' +
+      '\n' +
+      '                </div>\n' +
+      '            </a>\n' +
+      '        </div>\n' +
+      '    </div>\n' +
+      '\n' +
+      '</div>\n' +
+      '<!-- /.row -->\n' +
+      '\n' +
+      '<div class="row">\n' +
+      '    <div class="col-lg-12">\n' +
+      '        <div class="panel panel-primary">\n' +
+      '            <div class="panel-heading">\n' +
+      '                <h3 class="panel-title"><i class="fa fa-bar-chart-o"></i> Portfolio Performance Statistics</h3>\n' +
+      '            </div>\n' +
+      '            <div class="panel-body">\n' +
+      '                <div id="morris-chart-area"></div>\n' +
+      '            </div>\n' +
+      '        </div>\n' +
+      '    </div>\n' +
+      '</div>\n' +
+      '<!-- /.row -->\n' +
+      '\n' +
+      '\n' +
+      '\n' +
+      '\n' +
+      '        </div>\n' +
+      '        <!-- /#page-wrapper -->\n' +
+      '    </div>\n' +
+      '    <!-- /#wrapper -->\n' +
+      '\n' +
+      '    <!-- Bootstrap core JavaScript -->\n' +
+      '    <script src="/vendor/jquery.min.js"></script>\n' +
+      '    <script src="/vendor/bootstrap/bootstrap.js"></script>\n' +
+      '    <script src="/vendor/bootstrap/bootstrap-tour.js"></script>\n' +
+      '\n' +
+      '    <!-- Page Specific Plugins -->\n' +
+      '    <script src="/vendor/chart/raphael-min.js"></script>\n' +
+      '    <script src="/vendor/chart/morris-0.4.3.min.js"></script>\n' +
+      '\n' +
+      '    <script src="/js/chart/chart-data-morris.js"></script>\n' +
+      '\n' +
+      '    <!-- tour steps related js -->\n' +
+      '    <script src="/js/tour/redirects-steps.js"></script>\n' +
+      '\n' +
+      '    <!-- Load environmental scripts such as live reload -->\n' +
+      '    \n' +
+      `    <script>document.write("<script src='http://" + (location.host || "localhost").split(":")[0] + ":35729/livereload.js'></" + "script>");</script>\n` +
+      '    \n' +
+      '\n' +
+      '</body>\n' +
+      '\n' +
+      '</html>'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    <!DOCTYPE html>
+    <html lang="en">
+    
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="description" content="">
+        <meta name="author" content="">
+    
+        <title>OWASP Node.js Goat Project</title>
+    
+        <!-- Bootstrap core CSS -->
+        <link href="/vendor/bootstrap/bootstrap.css" rel="stylesheet">
+    
+        <!-- Add custom CSS here -->
+        <link href="/vendor/theme/sb-admin.css" rel="stylesheet">
+        <link rel="stylesheet" href="/vendor/theme/font-awesome/css/font-awesome.min.css">
+        <link rel="stylesheet" href="/vendor/bootstrap/bootstrap-tour.css">
+        <!--[if lt IE 9]><script src="/vendor/html5shiv.js"><![endif]-->
+    </head>
+    
+    <body>
+    
+        <div id="wrapper">
+    
+            <!-- Sidebar -->
+            <nav class="navbar navbar-inverse navbar-fixed-top" role="navigation">
+                <!-- Brand and toggle get grouped for better mobile display -->
+                <div class="navbar-header">
+                    <button type="button" class="navbar-toggle" data-toggle="collapse" data-target=".navbar-ex1-collapse">
+                        <span class="sr-only">Toggle navigation</span>
+                        <span class="icon-bar"></span>
+                        <span class="icon-bar"></span>
+                        <span class="icon-bar"></span>
+                    </button>
+                    <a class="navbar-brand" href="/dashboard">
+                        <span style="font-size: x-large">
+                            <span class="fa fa-bullseye"></span>Retire<b>Easy</b>
+                        </span>
+                        <span style="font-size: medium">Employee Retirement Savings Management</span>
+                    </a>
+                </div>
+    
+                <!--  Nav Links-->
+                <div class="collapse navbar-collapse navbar-ex1-collapse">
+                    <!--  side nav -->
+                    <ul class="nav navbar-nav side-nav">
+                        
+                        <li><a id="dashboard-menu-link" href="/"><i class="fa fa-dashboard"></i> Dashboard</a>
+                        </li>
+                        <li><a id="contributions-menu-link" href="/contributions"><i class="fa fa-bar-chart-o"></i> Contributions</a>
+                        </li>
+                        <li><a id="allocations-menu-link" href="/allocations/4"><i class="fa fa-table"></i> Allocations</a>
+                        </li>
+                        <li><a id="memos-menu-link" href="/memos"><i class="fa fa-table"></i> Memos</a>
+                        </li>
+                        <li><a id="profile-menu-link" href="/profile"><i class="fa fa-user"></i> Profile</a>
+                        </li>
+                        <li><a id="learn-menu-link" target="_blank" href="/learn?url=https://www.khanacademy.org/economics-finance-domain/core-finance/investment-vehicles-tutorial/ira-401ks/v/traditional-iras"><i class="fa fa-edit"></i> Learning Resources</a>
+                        </li>
+                        <li><a id="research-menu-link" href="/research"><i class="fa fa-table"></i> Research</a>
+                        </li>
+                        
+                        <li><a id="logout-menu-link" href="/logout"><i class="fa fa-power-off"></i> Logout</a>
+                        </li>
+                    </ul>
+    
+                    <!-- top nav -->
+                    <ul class="nav navbar-nav navbar-right navbar-user">
+    
+                        <li class="dropdown user-dropdown">
+                            <a href="#" class="dropdown-toggle" data-toggle="dropdown"><i class="fa fa-user"></i> Reg Test <b class="caret"></b></a>
+                            <ul class="dropdown-menu">
+                                
+                                <li><a href="/profile"><i class="fa fa-user"></i> Profile</a>
+                                </li>
+                                <li class="divider"></li>
+                                
+                                <li><a href="/logout"><i class="fa fa-power-off"></i> Log Out</a>
+                                </li>
+                            </ul>
+                        </li>
+                    </ul>
+                </div>
+                <!-- /.navbar-collapse -->
+            </nav>
+    
+            <div id="page-wrapper">
+    
+                <div class="row">
+                    <div class="col-lg-12">
+                        <!-- <h1> <small>Dashboard</small></h1> -->
+                        <ol class="breadcrumb">
+                            <li class="active"><i class="fa"></i> Dashboard</li>
+                        </ol>
+                    </div>
+                </div>
+                <!-- /.row -->
+    
+                
+    <div class="row">
+        <div class="col-lg-12">
+            <div class="panel panel-danger">
+                <div class="panel-heading">
+                    <div class="row">
+                        <div class="col-xs-1">
+                            <i class="fa fa-comments fa-5x"></i>
+                        </div>
+                        <div class="col-xs-11">
+                            <p class="announcement-text">Experts recommend having <b>80%</b> income replacement saved for retirement. You are estimated to have <b>61%</b> income replacement given your current information and contribution rate.</p>
+                            <p class="announcement-text">The amount you're contributing to your retirement plan really does matter. Consider changing your contribution rate.</p>
+                        </div>
+                    </div>
+                </div>
+                <a href="/contributions">
+                    <div class="panel-footer announcement-bottom">
+                        <div class="row">
+                            <div class="col-xs-6">
+                                Update Contributions
+                            </div>
+                            <div class="col-xs-6 text-right">
+                                <i class="fa fa-arrow-circle-right"></i>
+                            </div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </div>
+    <div class="row">
+        <div class="col-lg-4">
+            <div class="panel panel-success">
+                <div class="panel-heading">
+                    <div class="row">
+                        <div class="col-xs-1">
+                            <i class="fa fa-usd fa-5x"></i>
+                        </div>
+                        <div class="col-xs-11">
+                            <p class="announcement-heading text-right">$89,925.12</p>
+                            <p class="announcement-text">Total Retirement Savings</p>
+                        </div>
+                    </div>
+                </div>
+                <a href="#">
+                    <div class="panel-footer announcement-bottom">
+                        <div class="row">
+                            <div class="col-xs-3">
+    
+                            </div>
+                            <div class="col-xs-9 text-right">
+    
+                            </div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="panel panel-warning">
+                <div class="panel-heading">
+                    <div class="row">
+                        <div class="col-xs-1">
+                            <i class="fa fa-check fa-5x"></i>
+                        </div>
+                        <div class="col-xs-11">
+                            <p class="announcement-heading text-right">$20,600</p>
+                            <p class="announcement-text">Required Retirement Income / Month</p>
+                        </div>
+                    </div>
+                </div>
+                <a href="#">
+                    <div class="panel-footer announcement-bottom">
+    
+                    </div>
+                </a>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="panel panel-danger">
+                <div class="panel-heading">
+                    <div class="row">
+                        <div class="col-xs-1">
+                            <i class="fa fa-tasks fa-5x"></i>
+                        </div>
+                        <div class="col-xs-11">
+                            <p class="announcement-heading text-right">$15,630</p>
+                            <p class="announcement-text">Estimated Retirement Income / Month</p>
+                        </div>
+                    </div>
+                </div>
+                <a href="#">
+                    <div class="panel-footer announcement-bottom">
+    
+                    </div>
+                </a>
+            </div>
+        </div>
+    
+    </div>
+    <!-- /.row -->
+    
+    <div class="row">
+        <div class="col-lg-12">
+            <div class="panel panel-primary">
+                <div class="panel-heading">
+                    <h3 class="panel-title"><i class="fa fa-bar-chart-o"></i> Portfolio Performance Statistics</h3>
+                </div>
+                <div class="panel-body">
+                    <div id="morris-chart-area"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- /.row -->
+    
+    
+    
+    
+            </div>
+            <!-- /#page-wrapper -->
+        </div>
+        <!-- /#wrapper -->
+    
+        <!-- Bootstrap core JavaScript -->
+        <script src="/vendor/jquery.min.js"></script>
+        <script src="/vendor/bootstrap/bootstrap.js"></script>
+        <script src="/vendor/bootstrap/bootstrap-tour.js"></script>
+    
+        <!-- Page Specific Plugins -->
+        <script src="/vendor/chart/raphael-min.js"></script>
+        <script src="/vendor/chart/morris-0.4.3.min.js"></script>
+    
+        <script src="/js/chart/chart-data-morris.js"></script>
+    
+        <!-- tour steps related js -->
+        <script src="/js/tour/redirects-steps.js"></script>
+    
+        <!-- Load environmental scripts such as live reload -->
+        
+        <script>document.write("<script src='http://" + (location.host || "localhost").split(":")[0] + ":35729/livereload.js'></" + "script>");</script>
+        
+    
+    </body>
+    
+    </html>
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:114:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R12 CWE-204: повідомлення про помилку входу однакове
+not ok 12 - R12 CWE-204: повідомлення про помилку входу однакове
+  ---
+  duration_ms: 28.148419
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:122:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /Invalid username and\/or password/. Input:
+    
+    '<!DOCTYPE html>\n' +
+      '<html lang="en">\n' +
+      '\n' +
+      '<head>\n' +
+      '    <meta charset="utf-8">\n' +
+      '    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n' +
+      '    <meta name="description" content="OWASP NodeGoat Project: Insecure App">\n' +
+      '    <meta name="version" content="v1.2">\n' +
+      '\n' +
+      '    <title>OWASP Node Goat</title>\n' +
+      '\n' +
+      '    <!-- Bootstrap core CSS -->\n' +
+      '    <link href="vendor/bootstrap/bootstrap.css" rel="stylesheet">\n' +
+      '\n' +
+      '    <!-- Theme CSS -->\n' +
+      '    <link href="vendor/theme/sb-admin.css" rel="stylesheet">\n' +
+      '    <link rel="stylesheet" href="vendor/theme/font-awesome/css/font-awesome.min.css">\n' +
+      '\n' +
+      '    <style type="text/css">\n' +
+      '    #wrapper {\n' +
+      '        padding-left: 0;\n' +
+      '    }\n' +
+      '    </style>\n' +
+      '\n' +
+      '</head>\n' +
+      '\n' +
+      '<body>\n' +
+      '\n' +
+      '    <div id="wrapper">\n' +
+      '        <!-- Sidebar -->\n' +
+      '        <nav class="navbar navbar-inverse navbar-fixed-top" role="navigation">\n' +
+      '            <!-- Brand and toggle get grouped for better mobile display -->\n' +
+      '            <div class="navbar-header">\n' +
+      '                <a class="navbar-brand" href="https://www.owasp.org/index.php/Projects/OWASP_Node_js_Goat_Project">OWASP Node Goat Project</a>\n' +
+      '            </div>\n' +
+      '            <!--  Nav Links-->\n' +
+      '            <div class="collapse navbar-collapse navbar-ex1-collapse">\n' +
+      '                <!-- top nav -->\n' +
+      '                <ul class="nav navbar-nav navbar-right navbar-user">\n' +
+      '\n' +
+      '                    <li class="dropdown user-dropdown">\n' +
+      '                        <a href="#" class="dropdown-toggle" data-toggle="dropdown" style="font-size: larger"><i class="fa fa-info-circle"></i></a>\n' +
+      '                        <ul class="dropdown-menu alert-dropdown" style="min-width: 350px; padding: 10px">\n' +
+      '                            <li>\n' +
+      '                                <p>\n' +
+      '                                    The OWASP Node Goat is an educational Node.js web application vulnerable to the <a target="_blank" href="https://www.owasp.org/index.php/Top_10_2013-Top_10"> OWASP Top 10</a> risks.</p>\n' +
+      '                                <p>It is intended to show how each of these vulnerabilities can manifest in a Node.js specific way, and provides the subsequent mitigation for each with source code examples.\n' +
+      '                                </p>\n' +
+      '                                <p>To start hacking the application, login using the form below, or access the tutorial guide to know more.</p>\n' +
+      '\n' +
+      '                            </li>\n' +
+      '                            <li class="divider"></li>\n' +
+      '\n' +
+      '                            <li style="text-align: right"> <i class="fa fa-tag"> </i> v1.2\n' +
+      '                            </li>\n' +
+      '                        </ul>\n' +
+      '                    </li>\n' +
+      '                </ul>\n' +
+      '            </div>\n' +
+      '            <!-- /.navbar-collapse -->\n' +
+      '        </nav>\n' +
+      '\n' +
+      '        <div id="page-wrapper">\n' +
+      '            <div class="row">\n' +
+      '                <div class="col-lg-12">\n' +
+      '                    <div style="text-align: center; padding: 30px">\n' +
+      '                        <img src="/images/owasplogo.png" height="80px">\n' +
+      '                    </div>\n' +
+      '                </div>\n' +
+      '            </div>\n' +
+      '            <!-- /.row -->\n' +
+      '\n' +
+      '            <div class="row">\n' +
+      '                <div class="col-lg-4"></div>\n' +
+      '\n' +
+      '                <div class="col-lg-4">\n' +
+      '                    <div class="panel panel-info">\n' +
+      '                        <div class="panel-heading" style="text-align: center">\n' +
+      '                            <a href="/tutorial" target="_blank"> <b><span class="fa fa-book"></span> Tutorial Guide:</b> Learn OWASP Top 10\n' +
+      '                            </a>\n' +
+      '                        </div>\n' +
+      '\n' +
+      '                    </div>\n' +
+      '\n' +
+      '                    <div class="panel panel-default">\n' +
+      '                        <div class="panel-heading" style="text-align: center">\n' +
+      '                            <span style="font-size: x-large">\n' +
+      '                                <span class="fa fa-bullseye"></span>Retire<b>Easy</b>\n' +
+      '                            </span>\n' +
+      '                            <br />\n' +
+      '                            <span style="font-size: medium">Employee Retirement Savings Management</span>\n' +
+      '                            <br />\n' +
+      '                            <br />\n' +
+      '                        </div>\n' +
+      '                        <div class="panel-body">\n' +
+      '\n' +
+      '\n' +
+      '                            \n' +
+      '                            <div class="alert alert-dismissable alert-danger">\n' +
+      '                                <button type="button" class="close" data-dismiss="alert">&times;</button>\n' +
+      '                                Invalid username\n' +
+      '                            </div>\n' +
+      '                            \n' +
+      '\n' +
+      '\n' +
+      '\n' +
+      '                            <form method="post" role="form" method="post" id="loginform">\n' +
+      '                                <div class="form-group">\n' +
+      '                                    <label for="userName">User Name</label>\n' +
+      '                                    <input type="text" class="form-control" id="userName" name="userName" value="no-such-user-rgr" placeholder="Enter User Name">\n' +
+      '                                </div>\n' +
+      '\n' +
+      '                                <div class="form-group">\n' +
+      '                                    <label for="password">Password</label>\n' +
+      '                                    <input type="password" class="form-control" id="password" name="password" value="" placeholder="Enter Password">\n' +
+      '                                </div>\n' +
+      '                                <input type="hidden" name="_csrf" value="" />\n' +
+      '\n' +
+      '                                <div class="row">\n' +
+      '                                    <div class="col-lg-4"><a href="/signup">New user? Sign Up</a>\n' +
+      '                                    </div>\n' +
+      '                                    <div class="col-lg-5"></div>\n' +
+      '                                    <div class="col-lg-3">\n' +
+      '                                        <button type="submit" class="btn btn-danger">Submit</button>\n' +
+      '                                    </div>\n' +
+      '                                </div>\n' +
+      '                            </form>\n' +
+      '                        </div>\n' +
+      '                    </div>\n' +
+      '                </div>\n' +
+      '                <div class="col-lg-4"></div>\n' +
+      '            </div>\n' +
+      '            <!-- /.row -->\n' +
+      '\n' +
+      '        </div>\n' +
+      '        <!-- /#page-wrapper -->\n' +
+      '        <!-- /.row -->\n' +
+      '    </div>\n' +
+      '    <!-- /#wrapper -->\n' +
+      '\n' +
+      '    <!-- Bootstrap core JavaScript -->\n' +
+      '    <script src="/vendor/jquery.min.js"></script>\n' +
+      '    <script src="/vendor/bootstrap/bootstrap.js"></script>\n' +
+      '    <!-- Load environmental scripts such as live reload -->\n' +
+      '    \n' +
+      `    <script>document.write("<script src='http://" + (location.host || "localhost").split(":")[0] + ":35729/livereload.js'></" + "script>");</script>\n` +
+      '    \n' +
+      '    <script type="application/javascript">\n' +
+      '    const areCookiesEnabled = () => {\n' +
+      '        const cookieEnabled = navigator.cookieEnabled;\n' +
+      '\n' +
+      '        // When cookieEnabled flag is present and false then cookies are disabled.\n' +
+      '        if (!cookieEnabled) return false;\n' +
+      '\n' +
+      "        // try to set a test cookie if we can't see any cookies and we're using\n" +
+      "        // either a browser that doesn't support navigator.cookieEnabled\n" +
+      '        // or IE (which always returns true for navigator.cookieEnabled)\n' +
+      '        if (!document.cookie && cookieEnabled === null) {\n' +
+      '            document.cookie = "testcookie=1";\n' +
+      '\n' +
+      '            if (!document.cookie) return false;\n' +
+      '\n' +
+      '            document.cookie = "testcookie=; expires=" + new Date(0).toUTCString();\n' +
+      '\n' +
+      '        }\n' +
+      '\n' +
+      '        return true;\n' +
+      '    }\n' +
+      '\n' +
+      '    $(document).ready(() => {\n' +
+      '        if (!areCookiesEnabled()) {\n' +
+      '            $("#page-wrapper").prepend("<div class=\\"row\\"><div class=\\"col-lg-12\\"><div class=\\"alert alert-danger\\">Cookies are not enabled on your browser. Please enable cookies in your browser preferences to continue.</div></div></div>");\n' +
+      '        }\n' +
+      '    });\n' +
+      '    </script>\n' +
+      '\n' +
+      '</body>\n' +
+      '\n' +
+      '</html>'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    <!DOCTYPE html>
+    <html lang="en">
+    
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="description" content="OWASP NodeGoat Project: Insecure App">
+        <meta name="version" content="v1.2">
+    
+        <title>OWASP Node Goat</title>
+    
+        <!-- Bootstrap core CSS -->
+        <link href="vendor/bootstrap/bootstrap.css" rel="stylesheet">
+    
+        <!-- Theme CSS -->
+        <link href="vendor/theme/sb-admin.css" rel="stylesheet">
+        <link rel="stylesheet" href="vendor/theme/font-awesome/css/font-awesome.min.css">
+    
+        <style type="text/css">
+        #wrapper {
+            padding-left: 0;
+        }
+        </style>
+    
+    </head>
+    
+    <body>
+    
+        <div id="wrapper">
+            <!-- Sidebar -->
+            <nav class="navbar navbar-inverse navbar-fixed-top" role="navigation">
+                <!-- Brand and toggle get grouped for better mobile display -->
+                <div class="navbar-header">
+                    <a class="navbar-brand" href="https://www.owasp.org/index.php/Projects/OWASP_Node_js_Goat_Project">OWASP Node Goat Project</a>
+                </div>
+                <!--  Nav Links-->
+                <div class="collapse navbar-collapse navbar-ex1-collapse">
+                    <!-- top nav -->
+                    <ul class="nav navbar-nav navbar-right navbar-user">
+    
+                        <li class="dropdown user-dropdown">
+                            <a href="#" class="dropdown-toggle" data-toggle="dropdown" style="font-size: larger"><i class="fa fa-info-circle"></i></a>
+                            <ul class="dropdown-menu alert-dropdown" style="min-width: 350px; padding: 10px">
+                                <li>
+                                    <p>
+                                        The OWASP Node Goat is an educational Node.js web application vulnerable to the <a target="_blank" href="https://www.owasp.org/index.php/Top_10_2013-Top_10"> OWASP Top 10</a> risks.</p>
+                                    <p>It is intended to show how each of these vulnerabilities can manifest in a Node.js specific way, and provides the subsequent mitigation for each with source code examples.
+                                    </p>
+                                    <p>To start hacking the application, login using the form below, or access the tutorial guide to know more.</p>
+    
+                                </li>
+                                <li class="divider"></li>
+    
+                                <li style="text-align: right"> <i class="fa fa-tag"> </i> v1.2
+                                </li>
+                            </ul>
+                        </li>
+                    </ul>
+                </div>
+                <!-- /.navbar-collapse -->
+            </nav>
+    
+            <div id="page-wrapper">
+                <div class="row">
+                    <div class="col-lg-12">
+                        <div style="text-align: center; padding: 30px">
+                            <img src="/images/owasplogo.png" height="80px">
+                        </div>
+                    </div>
+                </div>
+                <!-- /.row -->
+    
+                <div class="row">
+                    <div class="col-lg-4"></div>
+    
+                    <div class="col-lg-4">
+                        <div class="panel panel-info">
+                            <div class="panel-heading" style="text-align: center">
+                                <a href="/tutorial" target="_blank"> <b><span class="fa fa-book"></span> Tutorial Guide:</b> Learn OWASP Top 10
+                                </a>
+                            </div>
+    
+                        </div>
+    
+                        <div class="panel panel-default">
+                            <div class="panel-heading" style="text-align: center">
+                                <span style="font-size: x-large">
+                                    <span class="fa fa-bullseye"></span>Retire<b>Easy</b>
+                                </span>
+                                <br />
+                                <span style="font-size: medium">Employee Retirement Savings Management</span>
+                                <br />
+                                <br />
+                            </div>
+                            <div class="panel-body">
+    
+    
+                                
+                                <div class="alert alert-dismissable alert-danger">
+                                    <button type="button" class="close" data-dismiss="alert">&times;</button>
+                                    Invalid username
+                                </div>
+                                
+    
+    
+    
+                                <form method="post" role="form" method="post" id="loginform">
+                                    <div class="form-group">
+                                        <label for="userName">User Name</label>
+                                        <input type="text" class="form-control" id="userName" name="userName" value="no-such-user-rgr" placeholder="Enter User Name">
+                                    </div>
+    
+                                    <div class="form-group">
+                                        <label for="password">Password</label>
+                                        <input type="password" class="form-control" id="password" name="password" value="" placeholder="Enter Password">
+                                    </div>
+                                    <input type="hidden" name="_csrf" value="" />
+    
+                                    <div class="row">
+                                        <div class="col-lg-4"><a href="/signup">New user? Sign Up</a>
+                                        </div>
+                                        <div class="col-lg-5"></div>
+                                        <div class="col-lg-3">
+                                            <button type="submit" class="btn btn-danger">Submit</button>
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-4"></div>
+                </div>
+                <!-- /.row -->
+    
+            </div>
+            <!-- /#page-wrapper -->
+            <!-- /.row -->
+        </div>
+        <!-- /#wrapper -->
+    
+        <!-- Bootstrap core JavaScript -->
+        <script src="/vendor/jquery.min.js"></script>
+        <script src="/vendor/bootstrap/bootstrap.js"></script>
+        <!-- Load environmental scripts such as live reload -->
+        
+        <script>document.write("<script src='http://" + (location.host || "localhost").split(":")[0] + ":35729/livereload.js'></" + "script>");</script>
+        
+        <script type="application/javascript">
+        const areCookiesEnabled = () => {
+            const cookieEnabled = navigator.cookieEnabled;
+    
+            // When cookieEnabled flag is present and false then cookies are disabled.
+            if (!cookieEnabled) return false;
+    
+            // try to set a test cookie if we can't see any cookies and we're using
+            // either a browser that doesn't support navigator.cookieEnabled
+            // or IE (which always returns true for navigator.cookieEnabled)
+            if (!document.cookie && cookieEnabled === null) {
+                document.cookie = "testcookie=1";
+    
+                if (!document.cookie) return false;
+    
+                document.cookie = "testcookie=; expires=" + new Date(0).toUTCString();
+    
+            }
+    
+            return true;
+        }
+    
+        $(document).ready(() => {
+            if (!areCookiesEnabled()) {
+                $("#page-wrapper").prepend("<div class=\"row\"><div class=\"col-lg-12\"><div class=\"alert alert-danger\">Cookies are not enabled on your browser. Please enable cookies in your browser preferences to continue.</div></div></div>");
+            }
+        });
+        </script>
+    
+    </body>
+    
+    </html>
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:126:16)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R13 CWE-312: SSN і дата народження зашифровані в БД
+not ok 13 - R13 CWE-312: SSN і дата народження зашифровані в БД
+  ---
+  duration_ms: 97.26757
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:130:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /^enc:v1:/. Input:
+    
+    '000-00-0000'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: '000-00-0000'
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:135:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R14 CWE-693: присутні захисні заголовки
+not ok 14 - R14 CWE-693: присутні захисні заголовки
+  ---
+  duration_ms: 6.055514
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:140:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    'Express' !== null
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ~
+  actual: 'Express'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:142:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R15 CWE-798: без секретів у середовищі застосунок не запускається
+not ok 15 - R15 CWE-798: без секретів у середовищі застосунок не запускається
+  ---
+  duration_ms: 83.864073
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:149:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(!fs.existsSync(path.join(APP_ROOT, "artifacts/cert/server.key")))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:155:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R16 CWE-1333: перевірка маршрутного номера працює за лінійний час
+not ok 16 - R16 CWE-1333: перевірка маршрутного номера працює за лінійний час
+  ---
+  duration_ms: 12.49425
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:158:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Cannot find module '/old-src/app/utils/security.js'
+    Require stack:
+    - /home/node/app/test/regression/security.test.js
+  code: 'MODULE_NOT_FOUND'
+  stack: |-
+    Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+    defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+    resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+    Function._load (node:internal/modules/cjs/loader:1216:25)
+    wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    Module.require (node:internal/modules/cjs/loader:1527:12)
+    require (node:internal/modules/helpers:147:16)
+    appModule (/home/node/app/test/regression/security.test.js:14:28)
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:159:33)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+  ...
+# Subtest: R17 CWE-117: символи керування не потрапляють у журнал
+not ok 17 - R17 CWE-117: символи керування не потрапляють у журнал
+  ---
+  duration_ms: 9.963921
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:166:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Cannot find module '/old-src/app/utils/security.js'
+    Require stack:
+    - /home/node/app/test/regression/security.test.js
+  code: 'MODULE_NOT_FOUND'
+  stack: |-
+    Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+    defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+    resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+    Function._load (node:internal/modules/cjs/loader:1216:25)
+    wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    Module.require (node:internal/modules/cjs/loader:1527:12)
+    require (node:internal/modules/helpers:147:16)
+    appModule (/home/node/app/test/regression/security.test.js:14:28)
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:167:32)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+  ...
+# Subtest: R18 CWE-327: шифрування полів автентифіковане, IV випадковий
+not ok 18 - R18 CWE-327: шифрування полів автентифіковане, IV випадковий
+  ---
+  duration_ms: 8.758524
+  type: 'test'
+  location: '/home/node/app/test/regression/security.test.js:171:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Cannot find module '/old-src/app/utils/field-crypto.js'
+    Require stack:
+    - /home/node/app/test/regression/security.test.js
+  code: 'MODULE_NOT_FOUND'
+  stack: |-
+    Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+    defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+    resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+    Function._load (node:internal/modules/cjs/loader:1216:25)
+    wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    Module.require (node:internal/modules/cjs/loader:1527:12)
+    require (node:internal/modules/helpers:147:16)
+    appModule (/home/node/app/test/regression/security.test.js:14:28)
+    TestContext.<anonymous> (/home/node/app/test/regression/security.test.js:172:34)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 1
+# fail 17
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6304.63281
+

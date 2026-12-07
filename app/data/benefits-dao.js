@@ -17,7 +17,13 @@ function BenefitsDAO(db) {
             "isAdmin": {
                 $ne: true
             }
-        }).toArray((err, users) => callback(null, users));
+        }, {
+            projection: {
+                firstName: 1,
+                lastName: 1,
+                benefitStartDate: 1
+            }
+        }).toArray((err, users) => callback(err, users));
     };
 
     this.updateBenefits = (userId, startDate, callback) => {

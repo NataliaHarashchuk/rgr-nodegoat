@@ -1,0 +1,1850 @@
+diff --git a/.dockerignore b/.dockerignore
+index 9558038..c3fdc29 100644
+--- a/.dockerignore
++++ b/.dockerignore
+@@ -4,3 +4,5 @@ docker-compose.yml
+ .git
+ .github
+ .gitignore
++audit
++.env
+diff --git a/.env.example b/.env.example
+new file mode 100644
+index 0000000..edf307f
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,4 @@
++# Скопіюйте у .env і задайте власні випадкові значення (.env не додається в git)
++COOKIE_SECRET=
++CRYPTO_KEY=
++ZAP_API_KEY=
+diff --git a/.github/workflows/security.yml b/.github/workflows/security.yml
+new file mode 100644
+index 0000000..648bb84
+--- /dev/null
++++ b/.github/workflows/security.yml
+@@ -0,0 +1,36 @@
++name: Security checks
++
++on:
++  push:
++  pull_request:
++
++permissions:
++  contents: read
++
++jobs:
++  scan-and-test:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
++
++      - name: SAST (Semgrep)
++        run: |
++          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.86.0 semgrep scan --metrics=off \
++            --config /src/audit/semgrep/nodegoat-rules.yml --config p/javascript --config p/nodejs \
++            --exclude app/assets/vendor --exclude audit --error /src
++
++      - name: Secrets (gitleaks)
++        run: |
++          docker run --rm -v "$PWD:/src" zricethezav/gitleaks:v8.18.4 detect --source /src --no-git \
++            --config /src/audit/gitleaks.toml --report-format json --report-path /src/gitleaks.json --exit-code 0
++          python3 audit/gate.py gitleaks.json
++
++      - name: SCA (npm audit, production dependencies)
++        # swig і csurf не мають виправлених версій (залишковий ризик), тому крок лише звітує
++        run: npm audit --package-lock-only --omit=dev || true
++
++      - name: Regression tests
++        run: |
++          docker compose -f docker-compose.audit.yml up -d --build
++          sleep 20
++          docker compose -f docker-compose.audit.yml --profile test run --rm regression
+diff --git a/.gitignore b/.gitignore
+index 4cd536b..27042a4 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -29,3 +29,10 @@ test/e2e/videos/
+ 
+ # ignore Snyk Code scanner files
+ .dccache
++
++# TLS private keys
++*.key
++
++# Python cache
++__pycache__/
++*.pyc
+diff --git a/Dockerfile b/Dockerfile
+index 91a5b43..c9096ed 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -1,18 +1,16 @@
+-FROM node:12-alpine
++FROM node:22-alpine
+ ENV WORKDIR /usr/src/app/
+ WORKDIR $WORKDIR
+ COPY package*.json $WORKDIR
+-RUN npm install --production --no-cache
++RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+ 
+-FROM node:12-alpine
++FROM node:22-alpine
+ ENV USER node
+ ENV WORKDIR /home/$USER/app
+ WORKDIR $WORKDIR
+ COPY --from=0 /usr/src/app/node_modules node_modules
+ RUN chown $USER:$USER $WORKDIR
+ COPY --chown=node . $WORKDIR
+-# In production environment uncomment the next line
+-#RUN chown -R $USER:$USER /home/$USER && chmod -R g-s,o-rx /home/$USER && chmod -R o-wrx $WORKDIR
+-# Then all further actions including running the containers should be done under non-root user.
++RUN chown -R $USER:$USER /home/$USER && chmod -R g-s,o-rx /home/$USER && chmod -R o-wrx $WORKDIR
+ USER $USER
+ EXPOSE 4000
+diff --git a/Procfile b/Procfile
+index 3360097..489b270 100644
+--- a/Procfile
++++ b/Procfile
+@@ -1 +1 @@
+-web: ./node_modules/.bin/forever -m 5 server.js
++web: node server.js
+diff --git a/app/data/allocations-dao.js b/app/data/allocations-dao.js
+index 24d4718..dd9d5ab 100644
+--- a/app/data/allocations-dao.js
++++ b/app/data/allocations-dao.js
+@@ -57,35 +57,18 @@ const AllocationsDAO = function(db){
+     this.getByUserIdAndThreshold = (userId, threshold, callback) => {
+         const parsedUserId = parseInt(userId);
+ 
+-        const searchCriteria = () => {
+-
+-            if (threshold) {
+-                /*
+-                // Fix for A1 - 2 NoSQL Injection - escape the threshold parameter properly
+-                // Fix this NoSQL Injection which doesn't sanitze the input parameter 'threshold' and allows attackers
+-                // to inject arbitrary javascript code into the NoSQL query:
+-                // 1. 0';while(true){}'
+-                // 2. 1'; return 1 == '1
+-                // Also implement fix in allocations.html for UX.                             
+-                const parsedThreshold = parseInt(threshold, 10);
+-                
+-                if (parsedThreshold >= 0 && parsedThreshold <= 99) {
+-                    return {$where: `this.userId == ${parsedUserId} && this.stocks > ${parsedThreshold}`};
+-                }
+-                throw `The user supplied threshold: ${parsedThreshold} was not valid.`;
+-                */
+-                return {
+-                    $where: `this.userId == ${parsedUserId} && this.stocks > '${threshold}'`
+-                };
+-            }
+-            return {
+-                userId: parsedUserId
+-            };
++        const searchCriteria = {
++            userId: parsedUserId
+         };
++        if (threshold) {
++            searchCriteria.stocks = {
++                $gt: Number(threshold)
++            };
++        }
+ 
+-        allocationsCol.find(searchCriteria()).toArray((err, allocations) => {
++        allocationsCol.find(searchCriteria).toArray((err, allocations) => {
+             if (err) return callback(err, null);
+-            if (!allocations.length) return callback("ERROR: No allocations found for the user", null);
++            if (!allocations.length) return callback(null, []);
+ 
+             let doneCounter = 0;
+             const userAllocations = [];
+diff --git a/app/data/benefits-dao.js b/app/data/benefits-dao.js
+index 5e773e4..a133fb2 100644
+--- a/app/data/benefits-dao.js
++++ b/app/data/benefits-dao.js
+@@ -17,7 +17,13 @@ function BenefitsDAO(db) {
+             "isAdmin": {
+                 $ne: true
+             }
+-        }).toArray((err, users) => callback(null, users));
++        }, {
++            projection: {
++                firstName: 1,
++                lastName: 1,
++                benefitStartDate: 1
++            }
++        }).toArray((err, users) => callback(err, users));
+     };
+ 
+     this.updateBenefits = (userId, startDate, callback) => {
+diff --git a/app/data/profile-dao.js b/app/data/profile-dao.js
+index 552e5df..1b03a64 100644
+--- a/app/data/profile-dao.js
++++ b/app/data/profile-dao.js
+@@ -1,3 +1,5 @@
++const { encrypt, decrypt } = require("../utils/field-crypto");
++
+ /* The ProfileDAO must be constructed with a connected database object */
+ function ProfileDAO(db) {
+ 
+@@ -12,33 +14,6 @@ function ProfileDAO(db) {
+ 
+     const users = db.collection("users");
+ 
+-    /* Fix for A6 - Sensitive Data Exposure
+-
+-    // Use crypto module to save sensitive data such as ssn, dob in encrypted format
+-    const crypto = require("crypto");
+-    const config = require("../../config/config");
+-
+-    /// Helper method create initialization vector
+-    // By default the initialization vector is not secure enough, so we create our own
+-    const createIV = () => {
+-        // create a random salt for the PBKDF2 function - 16 bytes is the minimum length according to NIST
+-        const salt = crypto.randomBytes(16);
+-        return crypto.pbkdf2Sync(config.cryptoKey, salt, 100000, 512, "sha512");
+-    };
+-
+-    // Helper methods to encryt / decrypt
+-    const encrypt = (toEncrypt) => {
+-        config.iv = createIV();
+-        const cipher = crypto.createCipheriv(config.cryptoAlgo, config.cryptoKey, config.iv);
+-        return `${cipher.update(toEncrypt, "utf8", "hex")} ${cipher.final("hex")}`;
+-    };
+-
+-    const decrypt = (toDecrypt) => {
+-        const decipher = crypto.createDecipheriv(config.cryptoAlgo, config.cryptoKey, config.iv);
+-        return `${decipher.update(toDecrypt, "hex", "utf8")} ${decipher.final("utf8")}`;
+-    };
+-    */
+-
+     this.updateUser = (userId, firstName, lastName, ssn, dob, address, bankAcc, bankRouting, callback) => {
+ 
+         // Create user document
+@@ -64,21 +39,19 @@ function ProfileDAO(db) {
+         if (dob) {
+             user.dob = dob;
+         }
+-        /*
+-        // Fix for A7 - Sensitive Data Exposure
+-        // Store encrypted ssn and DOB
+-        if(ssn) {
+-            user.ssn = encrypt(ssn);
++
++        const stored = { ...user };
++        if (ssn) {
++            stored.ssn = encrypt(ssn);
+         }
+-        if(dob) {
+-            user.dob = encrypt(dob);
++        if (dob) {
++            stored.dob = encrypt(dob);
+         }
+-        */
+ 
+         users.update({
+                 _id: parseInt(userId)
+             }, {
+-                $set: user
++                $set: stored
+             },
+             err => {
+                 if (!err) {
+@@ -97,12 +70,10 @@ function ProfileDAO(db) {
+             },
+             (err, user) => {
+                 if (err) return callback(err, null);
+-                /*
+-                // Fix for A6 - Sensitive Data Exposure
+-                // Decrypt ssn and DOB values to display to user
+-                user.ssn = user.ssn ? decrypt(user.ssn) : "";
+-                user.dob = user.dob ? decrypt(user.dob) : "";
+-                */
++                if (user) {
++                    user.ssn = decrypt(user.ssn);
++                    user.dob = decrypt(user.dob);
++                }
+ 
+                 callback(null, user);
+             }
+diff --git a/app/data/user-dao.js b/app/data/user-dao.js
+index a674363..c04f9ec 100644
+--- a/app/data/user-dao.js
++++ b/app/data/user-dao.js
+@@ -1,4 +1,8 @@
+-const bcrypt = require("bcrypt-nodejs");
++const bcrypt = require("bcryptjs");
++
++const BCRYPT_ROUNDS = 12;
++// Порівняння з цим хешем вирівнює час відповіді для неіснуючих користувачів
++const DUMMY_HASH = bcrypt.hashSync("rgr-placeholder-value", BCRYPT_ROUNDS);
+ 
+ /* The UserDAO must be constructed with a connected database object */
+ function UserDAO(db) {
+@@ -21,13 +25,7 @@ function UserDAO(db) {
+             userName,
+             firstName,
+             lastName,
+-            benefitStartDate: this.getRandomFutureDate(),
+-            password //received from request param
+-            /*
+-            // Fix for A2-1 - Broken Auth
+-            // Stores password  in a safer way using one way encryption and salt hashing
+-            password: bcrypt.hashSync(password, bcrypt.genSaltSync())
+-            */
++            benefitStartDate: this.getRandomFutureDate()
+         };
+ 
+         // Add email if set
+@@ -35,14 +33,20 @@ function UserDAO(db) {
+             user.email = email;
+         }
+ 
+-        this.getNextSequence("userId", (err, id) => {
+-            if (err) {
+-                return callback(err, null);
++        bcrypt.hash(password, BCRYPT_ROUNDS, (hashErr, hash) => {
++            if (hashErr) {
++                return callback(hashErr, null);
+             }
+-            console.log(typeof(id));
++            user.password = hash;
++
++            this.getNextSequence("userId", (err, id) => {
++                if (err) {
++                    return callback(err, null);
++                }
+ 
+-            user._id = id;
+-            usersCol.insert(user, (err, result) => !err ? callback(null, result.ops[0]) : callback(err, null));
++                user._id = id;
++                usersCol.insert(user, (err, result) => !err ? callback(null, result.ops[0]) : callback(err, null));
++            });
+         });
+     };
+ 
+@@ -56,36 +60,30 @@ function UserDAO(db) {
+ 
+     this.validateLogin = (userName, password, callback) => {
+ 
+-        // Helper function to compare passwords
+-        const comparePassword = (fromDB, fromUser) => {
+-            return fromDB === fromUser;
+-            /*
+-            // Fix for A2-Broken Auth
+-            // compares decrypted password stored in this.addUser()
+-            return bcrypt.compareSync(fromDB, fromUser);
+-            */
+-        };
+-
+         // Callback to pass to MongoDB that validates a user document
+         const validateUserDoc = (err, user) => {
+ 
+             if (err) return callback(err, null);
+ 
+-            if (user) {
+-                if (comparePassword(password, user.password)) {
+-                    callback(null, user);
+-                } else {
++            bcrypt.compare(password, user ? user.password : DUMMY_HASH, (compareErr, matches) => {
++                if (compareErr) return callback(compareErr, null);
++
++                if (!user) {
++                    const noSuchUserError = new Error("User does not exist");
++                    // Set an extra field so we can distinguish this from a db error
++                    noSuchUserError.noSuchUser = true;
++                    return callback(noSuchUserError, null);
++                }
++
++                if (!matches) {
+                     const invalidPasswordError = new Error("Invalid password");
+                     // Set an extra field so we can distinguish this from a db error
+                     invalidPasswordError.invalidPassword = true;
+-                    callback(invalidPasswordError, null);
++                    return callback(invalidPasswordError, null);
+                 }
+-            } else {
+-                const noSuchUserError = new Error("User: " + user + " does not exist");
+-                // Set an extra field so we can distinguish this from a db error
+-                noSuchUserError.noSuchUser = true;
+-                callback(noSuchUserError, null);
+-            }
++
++                return callback(null, user);
++            });
+         };
+ 
+         usersCol.findOne({
+diff --git a/app/routes/allocations.js b/app/routes/allocations.js
+index 616f717..e3d5b6f 100644
+--- a/app/routes/allocations.js
++++ b/app/routes/allocations.js
+@@ -9,17 +9,23 @@ function AllocationsHandler(db) {
+     const allocationsDAO = new AllocationsDAO(db);
+ 
+     this.displayAllocations = (req, res, next) => {
+-        /*
+-        // Fix for A4 Insecure DOR -  take user id from session instead of from URL param
+-        const { userId } = req.session;
+-        */
+         const {
+             userId
+-        } = req.params;
++        } = req.session;
+         const {
+             threshold
+         } = req.query;
+ 
++        const hasThreshold = threshold !== undefined && threshold !== "";
++        if (hasThreshold && !(typeof threshold === "string" && /^\d{1,2}$/.test(threshold))) {
++            return res.status(400).render("allocations", {
++                userId,
++                allocations: [],
++                thresholdError: "Threshold must be a whole number from 0 to 99",
++                environmentalScripts
++            });
++        }
++
+         allocationsDAO.getByUserIdAndThreshold(userId, threshold, (err, allocations) => {
+             if (err) return next(err);
+             return res.render("allocations", {
+diff --git a/app/routes/benefits.js b/app/routes/benefits.js
+index edde31b..a0e2f7c 100644
+--- a/app/routes/benefits.js
++++ b/app/routes/benefits.js
+@@ -4,6 +4,7 @@ const {
+ const {
+     environmentalScripts
+ } = require("../../config/config");
++const { asString } = require("../utils/security");
+ 
+ function BenefitsHandler(db) {
+     "use strict";
+@@ -32,6 +33,23 @@ function BenefitsHandler(db) {
+             benefitStartDate
+         } = req.body;
+ 
++        const isValid = /^\d{1,10}$/.test(asString(userId)) && /^\d{4}-\d{2}-\d{2}$/.test(asString(benefitStartDate));
++        if (!isValid) {
++            return benefitsDAO.getAllNonAdminUsers((error, users) => {
++                if (error) return next(error);
++                return res.status(400).render("benefits", {
++                    users,
++                    user: {
++                        isAdmin: true
++                    },
++                    data: {
++                        updateError: "Invalid user or date"
++                    },
++                    environmentalScripts
++                });
++            });
++        }
++
+         benefitsDAO.updateBenefits(userId, benefitStartDate, (error) => {
+ 
+             if (error) return next(error);
+diff --git a/app/routes/contributions.js b/app/routes/contributions.js
+index 7f68170..dc41c2c 100644
+--- a/app/routes/contributions.js
++++ b/app/routes/contributions.js
+@@ -2,6 +2,7 @@ const ContributionsDAO = require("../data/contributions-dao").ContributionsDAO;
+ const {
+     environmentalScripts
+ } = require("../../config/config");
++const { parsePercent } = require("../utils/security");
+ 
+ /* The ContributionsHandler must be constructed with a connected db */
+ function ContributionsHandler(db) {
+@@ -27,18 +28,9 @@ function ContributionsHandler(db) {
+ 
+     this.handleContributionsUpdate = (req, res, next) => {
+ 
+-        /*jslint evil: true */
+-        // Insecure use of eval() to parse inputs
+-        const preTax = eval(req.body.preTax);
+-        const afterTax = eval(req.body.afterTax);
+-        const roth = eval(req.body.roth);
+-
+-        /*
+-        //Fix for A1 -1 SSJS Injection attacks - uses alternate method to eval
+-        const preTax = parseInt(req.body.preTax);
+-        const afterTax = parseInt(req.body.afterTax);
+-        const roth = parseInt(req.body.roth);
+-        */
++        const preTax = parsePercent(req.body.preTax);
++        const afterTax = parsePercent(req.body.afterTax);
++        const roth = parsePercent(req.body.roth);
+         const {
+             userId
+         } = req.session;
+diff --git a/app/routes/error.js b/app/routes/error.js
+index 0df5fd8..c215b28 100644
+--- a/app/routes/error.js
++++ b/app/routes/error.js
+@@ -1,14 +1,21 @@
+ // Error handling middleware
++const { sanitizeForLog } = require("../utils/security");
+ 
+-const errorHandler = (err, req, res,next) => {
++const errorHandler = (err, req, res, next) => {
+ 
+     "use strict";
+ 
+-    console.error(err.message);
+-    console.error(err.stack);
++    if (err.code === "EBADCSRFTOKEN") {
++        res.status(403);
++        return res.render("error-template", {
++            message: "The form has expired. Please reload the page and try again."
++        });
++    }
++
++    console.error(sanitizeForLog(err.stack || err));
+     res.status(500);
+-    res.render("error-template", {
+-        error: err
++    return res.render("error-template", {
++        message: "Something went wrong. Please try again later."
+     });
+ };
+ 
+diff --git a/app/routes/index.js b/app/routes/index.js
+index a9e5542..0271394 100644
+--- a/app/routes/index.js
++++ b/app/routes/index.js
+@@ -7,6 +7,11 @@ const MemosHandler = require("./memos");
+ const ResearchHandler = require("./research");
+ const tutorialRouter = require("./tutorial");
+ const ErrorHandler = require("./error").errorHandler;
++const { isSafeRedirect } = require("../utils/security");
++
++const LEARN_ALLOWED_URLS = new Set([
++    "https://www.khanacademy.org/economics-finance-domain/core-finance/investment-vehicles-tutorial/ira-401ks/v/traditional-iras"
++]);
+ 
+ const index = (app, db) => {
+ 
+@@ -52,12 +57,8 @@ const index = (app, db) => {
+     app.post("/contributions", isLoggedIn, contributionsHandler.handleContributionsUpdate);
+ 
+     // Benefits Page
+-    app.get("/benefits", isLoggedIn, benefitsHandler.displayBenefits);
+-    app.post("/benefits", isLoggedIn, benefitsHandler.updateBenefits);
+-    /* Fix for A7 - checks user role to implement  Function Level Access Control
+-     app.get("/benefits", isLoggedIn, isAdmin, benefitsHandler.displayBenefits);
+-     app.post("/benefits", isLoggedIn, isAdmin, benefitsHandler.updateBenefits);
+-     */
++    app.get("/benefits", isLoggedIn, isAdmin, benefitsHandler.displayBenefits);
++    app.post("/benefits", isLoggedIn, isAdmin, benefitsHandler.updateBenefits);
+ 
+     // Allocations Page
+     app.get("/allocations/:userId", isLoggedIn, allocationsHandler.displayAllocations);
+@@ -68,8 +69,8 @@ const index = (app, db) => {
+ 
+     // Handle redirect for learning resources link
+     app.get("/learn", isLoggedIn, (req, res) => {
+-        // Insecure way to handle redirects by taking redirect url from query string
+-        return res.redirect(req.query.url);
++        const { url } = req.query;
++        return res.redirect(isSafeRedirect(url, LEARN_ALLOWED_URLS) ? url : "/dashboard");
+     });
+ 
+     // Research Page
+diff --git a/app/routes/memos.js b/app/routes/memos.js
+index 0bdc344..e03883f 100644
+--- a/app/routes/memos.js
++++ b/app/routes/memos.js
+@@ -2,6 +2,7 @@ const MemosDAO = require("../data/memos-dao").MemosDAO;
+ const {
+     environmentalScripts
+ } = require("../../config/config");
++const { asString } = require("../utils/security");
+ 
+ function MemosHandler(db) {
+     "use strict";
+@@ -10,7 +11,12 @@ function MemosHandler(db) {
+ 
+     this.addMemos = (req, res, next) => {
+ 
+-        memosDAO.insert(req.body.memo, (err, docs) => {
++        const memo = asString(req.body.memo).slice(0, 5000);
++        if (!memo) {
++            return this.displayMemos(req, res, next);
++        }
++
++        memosDAO.insert(memo, (err, docs) => {
+             if (err) return next(err);
+             this.displayMemos(req, res, next);
+         });
+diff --git a/app/routes/profile.js b/app/routes/profile.js
+index 0b5b34f..4e9e3bd 100644
+--- a/app/routes/profile.js
++++ b/app/routes/profile.js
+@@ -1,9 +1,11 @@
+ const ProfileDAO = require("../data/profile-dao").ProfileDAO;
+-const ESAPI = require("node-esapi");
++const { asString, BANK_ROUTING_RE } = require("../utils/security");
+ const {
+     environmentalScripts
+ } = require("../../config/config");
+ 
++const profileSearchUrl = (firstName) => `https://www.google.com/search?q=${encodeURIComponent(firstName || "")}`;
++
+ /* The ProfileHandler must be constructed with a connected db */
+ function ProfileHandler(db) {
+     "use strict";
+@@ -15,20 +17,12 @@ function ProfileHandler(db) {
+             userId
+         } = req.session;
+ 
+-
+-
+         profile.getByUserId(parseInt(userId), (err, doc) => {
+             if (err) return next(err);
+             doc.userId = userId;
+ 
+-            // @TODO @FIXME
+-            // while the developer intentions were correct in encoding the user supplied input so it
+-            // doesn't end up as an XSS attack, the context is incorrect as it is encoding the firstname for HTML
+-            // while this same variable is also used in the context of a URL link element
+-            doc.website = ESAPI.encoder().encodeForHTML(doc.website);
+-            // fix it by replacing the above with another template variable that is used for 
+-            // the context of a URL in a link header
+-            // doc.website = ESAPI.encoder().encodeForURL(doc.website)
++            doc.firstNameSafeString = doc.firstName;
++            doc.profileSearchUrl = profileSearchUrl(doc.firstName);
+ 
+             return res.render("profile", {
+                 ...doc,
+@@ -39,26 +33,16 @@ function ProfileHandler(db) {
+ 
+     this.handleProfileUpdate = (req, res, next) => {
+ 
+-        const {
+-            firstName,
+-            lastName,
+-            ssn,
+-            dob,
+-            address,
+-            bankAcc,
+-            bankRouting
+-        } = req.body;
+-
+-        // Fix for Section: ReDoS attack
+-        // The following regexPattern that is used to validate the bankRouting number is insecure and vulnerable to
+-        // catastrophic backtracking which means that specific type of input may cause it to consume all CPU resources
+-        // with an exponential time until it completes
+-        // --
+-        // The Fix: Instead of using greedy quantifiers the same regex will work if we omit the second quantifier +
+-        // const regexPattern = /([0-9]+)\#/;
+-        const regexPattern = /([0-9]+)+\#/;
++        const firstName = asString(req.body.firstName);
++        const lastName = asString(req.body.lastName);
++        const ssn = asString(req.body.ssn);
++        const dob = asString(req.body.dob);
++        const address = asString(req.body.address);
++        const bankAcc = asString(req.body.bankAcc);
++        const bankRouting = asString(req.body.bankRouting);
++
+         // Allow only numbers with a suffix of the letter #, for example: 'XXXXXX#'
+-        const testComplyWithRequirements = regexPattern.test(bankRouting);
++        const testComplyWithRequirements = BANK_ROUTING_RE.test(bankRouting);
+         // if the regex test fails we do not allow saving
+         if (testComplyWithRequirements !== true) {
+             const firstNameSafeString = firstName;
+@@ -92,10 +76,10 @@ function ProfileHandler(db) {
+ 
+                 if (err) return next(err);
+ 
+-                // WARN: Applying any sting specific methods here w/o checking type of inputs could lead to DoS by HPP
+-                //firstName = firstName.trim();
+                 user.updateSuccess = true;
+                 user.userId = userId;
++                user.firstNameSafeString = user.firstName;
++                user.profileSearchUrl = profileSearchUrl(user.firstName);
+ 
+                 return res.render("profile", {
+                     ...user,
+diff --git a/app/routes/research.js b/app/routes/research.js
+index c3ae59d..fa41c0e 100644
+--- a/app/routes/research.js
++++ b/app/routes/research.js
+@@ -1,31 +1,25 @@
+-const ResearchDAO = require("../data/research-dao").ResearchDAO;
+-const needle = require("needle");
+ const {
+     environmentalScripts
+ } = require("../../config/config");
+ 
+-function ResearchHandler(db) {
+-    "use strict";
++const QUOTE_BASE_URL = "https://finance.yahoo.com/quote/";
++const SYMBOL_RE = /^[A-Za-z0-9.^=-]{1,12}$/;
+ 
+-    const researchDAO = new ResearchDAO(db);
++function ResearchHandler() {
++    "use strict";
+ 
+     this.displayResearch = (req, res) => {
++        const { symbol } = req.query;
+ 
+-        if (req.query.symbol) {
+-            const url = req.query.url + req.query.symbol;
+-            return needle.get(url, (error, newResponse, body) => {
+-                if (!error && newResponse.statusCode === 200) {
+-                    res.writeHead(200, {
+-                        "Content-Type": "text/html"
+-                    });
+-                }
+-                res.write("<h1>The following is the stock information you requested.</h1>\n\n");
+-                res.write("\n\n");
+-                if (body) {
+-                    res.write(body);
+-                }
+-                return res.end();
+-            });
++        if (symbol) {
++            if (typeof symbol !== "string" || !SYMBOL_RE.test(symbol)) {
++                return res.status(400).render("research", {
++                    researchError: "Invalid stock symbol",
++                    environmentalScripts
++                });
++            }
++            // Браузер переходить на сторінку сам: сервер не робить вихідних запитів
++            return res.redirect(QUOTE_BASE_URL + encodeURIComponent(symbol));
+         }
+ 
+         return res.render("research", {
+diff --git a/app/routes/session.js b/app/routes/session.js
+index 3810fb9..58df353 100644
+--- a/app/routes/session.js
++++ b/app/routes/session.js
+@@ -3,6 +3,7 @@ const AllocationsDAO = require("../data/allocations-dao").AllocationsDAO;
+ const {
+     environmentalScripts
+ } = require("../../config/config");
++const { asString, sanitizeForLog } = require("../utils/security");
+ 
+ /* The SessionHandler must be constructed with a connected db */
+ function SessionHandler(db) {
+@@ -25,6 +26,7 @@ function SessionHandler(db) {
+     this.isAdminUserMiddleware = (req, res, next) => {
+         if (req.session.userId) {
+             return userDAO.getUserById(req.session.userId, (err, user) => {
++               if (err) return next(err);
+                return user && user.isAdmin ? next() : res.redirect("/login");
+             });
+         }
+@@ -51,70 +53,29 @@ function SessionHandler(db) {
+     };
+ 
+     this.handleLoginRequest = (req, res, next) => {
+-        const {
+-            userName,
+-            password
+-        } = req.body;
++        const userName = asString(req.body.userName);
++        const password = asString(req.body.password);
++
+         userDAO.validateLogin(userName, password, (err, user) => {
+-            const errorMessage = "Invalid username and/or password";
+-            const invalidUserNameErrorMessage = "Invalid username";
+-            const invalidPasswordErrorMessage = "Invalid password";
+             if (err) {
+-                if (err.noSuchUser) {
+-                    console.log("Error: attempt to login with invalid user: ", userName);
+-
+-                    // Fix for A1 - 3 Log Injection - encode/sanitize input for CRLF Injection
+-                    // that could result in log forging:
+-                    // - Step 1: Require a module that supports encoding
+-                    // const ESAPI = require('node-esapi');
+-                    // - Step 2: Encode the user input that will be logged in the correct context
+-                    // following are a few examples:
+-                    // console.log('Error: attempt to login with invalid user: %s',
+-                    //     ESAPI.encoder().encodeForHTML(userName));
+-                    // console.log('Error: attempt to login with invalid user: %s',
+-                    //     ESAPI.encoder().encodeForJavaScript(userName));
+-                    // console.log('Error: attempt to login with invalid user: %s',
+-                    //     ESAPI.encoder().encodeForURL(userName));
+-                    // or if you know that this is a CRLF vulnerability you can target this specifically as follows:
+-                    // console.log('Error: attempt to login with invalid user: %s',
+-                    //     userName.replace(/(\r\n|\r|\n)/g, '_'));
++                if (err.noSuchUser || err.invalidPassword) {
++                    console.log("Failed login attempt for user: ", sanitizeForLog(userName));
+ 
+                     return res.render("login", {
+-                        userName: userName,
+-                        password: "",
+-                        loginError: invalidUserNameErrorMessage,
+-                        //Fix for A2-2 Broken Auth - Uses identical error for both username, password error
+-                        // loginError: errorMessage
+-                        environmentalScripts
+-                    });
+-                } else if (err.invalidPassword) {
+-                    return res.render("login", {
+-                        userName: userName,
++                        userName,
+                         password: "",
+-                        loginError: invalidPasswordErrorMessage,
+-                        //Fix for A2-2 Broken Auth - Uses identical error for both username, password error
+-                        // loginError: errorMessage
++                        loginError: "Invalid username and/or password",
+                         environmentalScripts
+                     });
+-                } else {
+-                    return next(err);
+                 }
++                return next(err);
+             }
+ 
+-            // A2-Broken Authentication and Session Management
+-            // Upon login, a security best practice with regards to cookies session management
+-            // would be to regenerate the session id so that if an id was already created for
+-            // a user on an insecure medium (i.e: non-HTTPS website or otherwise), or if an
+-            // attacker was able to get their hands on the cookie id before the user logged-in,
+-            // then the old session id will render useless as the logged-in user with new privileges
+-            // holds a new session id now.
+-
+-            // Fix the problem by regenerating a session in each login
+-            // by wrapping the below code as a function callback for the method req.session.regenerate()
+-            // i.e:
+-            // `req.session.regenerate(() => {})`
+-            req.session.userId = user._id;
+-            return res.redirect(user.isAdmin ? "/benefits" : "/dashboard");
++            return req.session.regenerate((regenerateErr) => {
++                if (regenerateErr) return next(regenerateErr);
++                req.session.userId = user._id;
++                return res.redirect(user.isAdmin ? "/benefits" : "/dashboard");
++            });
+         });
+     };
+ 
+@@ -141,12 +102,8 @@ function SessionHandler(db) {
+         const FNAME_RE = /^.{1,100}$/;
+         const LNAME_RE = /^.{1,100}$/;
+         const EMAIL_RE = /^[\S]+@[\S]+\.[\S]+$/;
+-        const PASS_RE = /^.{1,20}$/;
+-        /*
+-        //Fix for A2-2 - Broken Authentication -  requires stronger password
+-        //(at least 8 characters with numbers and both lowercase and uppercase letters.)
+-        const PASS_RE =/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{8,}$/;
+-        */
++        // 8-64 символи, цифри, малі та великі літери (довжину обмежує вхід bcrypt)
++        const PASS_RE = /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{8,64}$/;
+ 
+         errors.userNameError = "";
+         errors.firstNameError = "";
+@@ -169,7 +126,7 @@ function SessionHandler(db) {
+             return false;
+         }
+         if (!PASS_RE.test(password)) {
+-            errors.passwordError = "Password must be 8 to 18 characters" +
++            errors.passwordError = "Password must be 8 to 64 characters" +
+                 " including numbers, lowercase and uppercase letters.";
+             return false;
+         }
+@@ -178,7 +135,7 @@ function SessionHandler(db) {
+             return false;
+         }
+         if (email !== "") {
+-            if (!EMAIL_RE.test(email)) {
++            if (email.length > 254 || !EMAIL_RE.test(email)) {
+                 errors.emailError = "Invalid email address";
+                 return false;
+             }
+@@ -188,14 +145,12 @@ function SessionHandler(db) {
+ 
+     this.handleSignup = (req, res, next) => {
+ 
+-        const {
+-            email,
+-            userName,
+-            firstName,
+-            lastName,
+-            password,
+-            verify
+-        } = req.body;
++        const email = asString(req.body.email);
++        const userName = asString(req.body.userName);
++        const firstName = asString(req.body.firstName);
++        const lastName = asString(req.body.lastName);
++        const password = asString(req.body.password);
++        const verify = asString(req.body.verify);
+ 
+         // set these up in case we have an error case
+         const errors = {
+diff --git a/app/utils/field-crypto.js b/app/utils/field-crypto.js
+new file mode 100644
+index 0000000..0eb8bb2
+--- /dev/null
++++ b/app/utils/field-crypto.js
+@@ -0,0 +1,27 @@
++"use strict";
++
++const crypto = require("crypto");
++const { cryptoKey } = require("../../config/config");
++
++const PREFIX = "enc:v1:";
++const key = crypto.scryptSync(cryptoKey, "nodegoat-field-encryption-v1", 32);
++
++const encrypt = (plainText) => {
++    const iv = crypto.randomBytes(12);
++    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
++    const cipherText = Buffer.concat([cipher.update(String(plainText), "utf8"), cipher.final()]);
++    return PREFIX + [iv, cipher.getAuthTag(), cipherText].map((part) => part.toString("base64")).join(":");
++};
++
++// Значення без префікса повертаються без змін (записи, створені до шифрування).
++const decrypt = (stored) => {
++    if (typeof stored !== "string" || !stored.startsWith(PREFIX)) {
++        return stored;
++    }
++    const [iv, tag, cipherText] = stored.slice(PREFIX.length).split(":").map((part) => Buffer.from(part, "base64"));
++    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
++    decipher.setAuthTag(tag);
++    return Buffer.concat([decipher.update(cipherText), decipher.final()]).toString("utf8");
++};
++
++module.exports = { encrypt, decrypt };
+diff --git a/app/utils/security.js b/app/utils/security.js
+new file mode 100644
+index 0000000..bcfb201
+--- /dev/null
++++ b/app/utils/security.js
+@@ -0,0 +1,18 @@
++"use strict";
++
++const asString = (value) => (typeof value === "string" ? value : "");
++
++const sanitizeForLog = (value) => String(value).replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "_");
++
++const BANK_ROUTING_RE = /^[0-9]{1,20}#$/;
++
++const isSafeRedirect = (url, allowedUrls) => {
++    if (typeof url !== "string") {
++        return false;
++    }
++    return allowedUrls.has(url) || /^\/(?![/\\])/.test(url);
++};
++
++const parsePercent = (value) => (typeof value === "string" && /^\d{1,3}$/.test(value) ? Number(value) : NaN);
++
++module.exports = { asString, sanitizeForLog, BANK_ROUTING_RE, isSafeRedirect, parsePercent };
+diff --git a/app/views/allocations.html b/app/views/allocations.html
+index 3b28d54..a74318c 100644
+--- a/app/views/allocations.html
++++ b/app/views/allocations.html
+@@ -14,12 +14,7 @@
+ 
+                 <form action="/allocations/{{userId}}" method="get" role="search">
+                     <div class="form-group">
+-                        <!--Fix for A1 - 2 NoSQL Injection - Provide validation for input.
+-                        Adhering to defence in depth, on the front-end mostly for UX.
+-                        The attacker, or user should not be able to enter anything other than 0-99.              
+-                        Also implement fix in allocations-dao.js-->
+-                        <!--<input type="number" min="0" max="99" class="form-control" placeholder="Stocks Threshold" name="threshold" />-->
+-                        <input type="text" class="form-control" placeholder="Stocks Threshold" name="threshold" />
++                        <input type="number" min="0" max="99" class="form-control" placeholder="Stocks Threshold" name="threshold" />
+                         <p class="help-block">Using above threshold value, it will return all assets allocation above the specified stocks percentage number.</p>
+                     </div>
+ 
+@@ -29,6 +24,10 @@
+             </div>
+         </div>
+ 
++        {% if thresholdError %}
++        <div class="alert alert-danger">{{thresholdError}}</div>
++        {% endif %}
++
+         {% for allocation in allocations %}
+         <div class="panel panel-info">
+             <div class="panel-heading">
+diff --git a/app/views/benefits.html b/app/views/benefits.html
+index 40e9b45..7eea718 100644
+--- a/app/views/benefits.html
++++ b/app/views/benefits.html
+@@ -52,6 +52,7 @@
+                         <td>{{user.lastName}}</td>
+                         <td>
+                             <form method="POST" action="/benefits">
++                                <input type="hidden" name="_csrf" value="{{csrftoken}}" />
+                                 <div class="input-group">
+                                     <input type="hidden" name="userId" value="{{user._id.toString()}}"></input>
+                                     <input type="date" class="form-control" name="benefitStartDate" value="{{user.benefitStartDate}}"></input>
+diff --git a/app/views/error-template.html b/app/views/error-template.html
+index d07b69f..0b70066 100644
+--- a/app/views/error-template.html
++++ b/app/views/error-template.html
+@@ -8,7 +8,7 @@
+ <body>
+ 
+     Oops..
+-    <br>{{error}}
++    <br>{{message}}
+ </body>
+ 
+ </html>
+\ No newline at end of file
+diff --git a/app/views/layout.html b/app/views/layout.html
+index 380ba41..a74b46a 100644
+--- a/app/views/layout.html
++++ b/app/views/layout.html
+@@ -123,7 +123,7 @@
+ 
+     <!-- Load environmental scripts such as live reload -->
+     {% for script in environmentalScripts %}
+-    {{script}}
++    {{ script|safe }}
+     {% endfor %}
+ 
+ </body>
+diff --git a/app/views/login.html b/app/views/login.html
+index 8fb9462..092d9e2 100644
+--- a/app/views/login.html
++++ b/app/views/login.html
+@@ -143,7 +143,7 @@
+     <script src="/vendor/bootstrap/bootstrap.js"></script>
+     <!-- Load environmental scripts such as live reload -->
+     {% for script in environmentalScripts %}
+-    {{script}}
++    {{ script|safe }}
+     {% endfor %}
+     <script type="application/javascript">
+     const areCookiesEnabled = () => {
+diff --git a/app/views/memos.html b/app/views/memos.html
+index 5aa0527..8955d1e 100644
+--- a/app/views/memos.html
++++ b/app/views/memos.html
+@@ -13,6 +13,7 @@
+             <div class="panel-body">
+ 
+                 <form action="/memos" method="post" role="search">
++                    <input type="hidden" name="_csrf" value="{{csrftoken}}" />
+ 
+                     <div class="form-group">
+                         <textarea class="form-control" name="memo"></textarea>
+@@ -28,7 +29,7 @@
+         {% for doc in memosList %}
+         <div class="panel panel-info">
+             <div class="panel-body">
+-                {{ marked(doc.memo) }}
++                {{ marked(doc.memo)|safe }}
+             </div>
+         </div>
+         {% endfor %}
+diff --git a/app/views/profile.html b/app/views/profile.html
+index a0a342b..7856ad2 100644
+--- a/app/views/profile.html
++++ b/app/views/profile.html
+@@ -73,9 +73,7 @@
+                     <input type="hidden" name="_csrf" value="{{csrftoken}}" />
+                     <button type="submit" class="btn btn-default" name="submit">Submit</button>
+ 
+-                    <!-- @FIXME use a properly escaped variable that matches the URL context, for example
+-                    refer to a firstNameSafeURLString field on the doc object set by the controller for this template -->
+-                    <a href="{{firstNameSafeString}}">Google search this profile by name</a>
++                    <a href="{{profileSearchUrl}}">Google search this profile by name</a>
+                 </form>
+             </div>
+         </div>
+diff --git a/app/views/research.html b/app/views/research.html
+index ddfc9a3..bcf7f6c 100644
+--- a/app/views/research.html
++++ b/app/views/research.html
+@@ -12,9 +12,12 @@
+ 
+             <div class="panel-body">
+ 
++                {% if researchError %}
++                <div class="alert alert-danger">{{researchError}}</div>
++                {% endif %}
++
+                 <form action="/research" method="get" role="search">
+                     <div class="form-group">
+-                        <input type="hidden" id="url" name="url" value="https://finance.yahoo.com/quote/"/>
+                         <input type="text" class="form-control" placeholder="Stock Symbol" name="symbol" />
+                         <p class="help-block">Enter Stock Symbol.</p>
+                     </div>
+diff --git a/app/views/signup.html b/app/views/signup.html
+index 68c45b5..91f635c 100644
+--- a/app/views/signup.html
++++ b/app/views/signup.html
+@@ -123,7 +123,7 @@
+     <script src="/vendor/bootstrap/bootstrap.js"></script>
+     <!-- Load environmental scripts such as live reload -->
+     {% for script in environmentalScripts %}
+-    {{script}}
++    {{ script|safe }}
+     {% endfor %}
+ 
+ </body>
+diff --git a/app/views/tutorial/layout.html b/app/views/tutorial/layout.html
+index 8a38257..1f9195c 100644
+--- a/app/views/tutorial/layout.html
++++ b/app/views/tutorial/layout.html
+@@ -93,7 +93,7 @@
+     <script src="../vendor/bootstrap/bootstrap.js"></script>
+     <!-- Load environmental scripts such as live reload -->
+     {% for script in environmentalScripts %}
+-    {{script}}
++    {{ script|safe }}
+     {% endfor %}
+ 
+ </body>
+diff --git a/artifacts/cert/server.crt b/artifacts/cert/server.crt
+deleted file mode 100644
+index e2a7308..0000000
+--- a/artifacts/cert/server.crt
++++ /dev/null
+@@ -1,13 +0,0 @@
+------BEGIN CERTIFICATE-----
+-MIICATCCAWoCCQDCKC3cHx5NUTANBgkqhkiG9w0BAQUFADBFMQswCQYDVQQGEwJB
+-VTETMBEGA1UECBMKU29tZS1TdGF0ZTEhMB8GA1UEChMYSW50ZXJuZXQgV2lkZ2l0
+-cyBQdHkgTHRkMB4XDTE1MDQyNTE3MjY0OVoXDTE2MDQyNDE3MjY0OVowRTELMAkG
+-A1UEBhMCQVUxEzARBgNVBAgTClNvbWUtU3RhdGUxITAfBgNVBAoTGEludGVybmV0
+-IFdpZGdpdHMgUHR5IEx0ZDCBnzANBgkqhkiG9w0BAQEFAAOBjQAwgYkCgYEAn5/L
+-j+Bbh2mgD6zJHJdXzTEDORBjE+J5zUlaGhFXYgy3Oj9JggGbVDvVtDo1qMPk8BpN
+-x5KqEiTgPSkTK8yuzLRCn8DYM6bB6OJvph2j4OQ1MonJ1P4X1A74xnB700I1vDuP
+-3IbTFZdoez/ELT4vUA3FqsZhFwi6kwegWV61ZI0CAwEAATANBgkqhkiG9w0BAQUF
+-AAOBgQBz4POyn861fR/IgRbd5DFZMp0Wp2mwMaCIfrAxQJim4YNoK8Lx1dzuTHd/
+-z4VJx4AzdfLtY2YmJrRxwjIk8JlxvmiXTDo049VZFGiWTavk0qiDEbswCysAWr4E
+-plj/3gTmAYfYqI3YJ7bsDPIemwayNnIB+dgt9KJCD9O9DjxgLQ==
+------END CERTIFICATE-----
+diff --git a/artifacts/cert/server.key b/artifacts/cert/server.key
+deleted file mode 100644
+index d907b16..0000000
+--- a/artifacts/cert/server.key
++++ /dev/null
+@@ -1,15 +0,0 @@
+------BEGIN RSA PRIVATE KEY-----
+-MIICXgIBAAKBgQCfn8uP4FuHaaAPrMkcl1fNMQM5EGMT4nnNSVoaEVdiDLc6P0mC
+-AZtUO9W0OjWow+TwGk3HkqoSJOA9KRMrzK7MtEKfwNgzpsHo4m+mHaPg5DUyicnU
+-/hfUDvjGcHvTQjW8O4/chtMVl2h7P8QtPi9QDcWqxmEXCLqTB6BZXrVkjQIDAQAB
+-AoGAEfIdKKfIooi1fg2m7pf1PxRrkFbPTMUBfJrqjlO0x0k2sE29LeiQVgAEHqcM
+-sVSUwIm0hONwS2np6/ZaOWphnGSRt5r0FoHSt8AEakQjh5Oajkn7xw+/IxwFhzSa
+-fMPkG/xbAlo0zTGGLWtHa0oLhEpvZ/gQ/nk48iFVz+YZ5gECQQDNzGeWyX1FKbNF
+-8wUzZyBQd7e9UyDSaSCj1x9vWhK0tI6Oyl/p85Izh48gHTKlGjCKOe8ktJQtudJ3
+-xq9nApZ9AkEAxo/srNkEARmu+/W9P16IvM3QQJQhkF23Mz1WC1uFIDyG4iyng+Le
+-nmkoqwT6jA9YArj06Mw/ylh4fcjxi4KTUQJBALWXO4CN4f95QDrkqR4mTRkzyelA
+-xKFlKevoElDLBd51w6SzZdalmcfmQaBwoxOT/Gi7ngyhWm7OnKwboQIgAnECQQCY
+-H/gxzOoWdbjsbK8a97BHBl/AujykwEf1R86+UNXDhtvIOHH2xz/LmcGAlQXnfHHv
+-VAi+uo08118o72Svf9ChAkEApRCZgczlNNQpvEsWTUBmNAHqj9hgmLTrJv4ywsPK
+-kTwqg6U9lF+NaLWVfvSIb1LY+M63juJHafAGKQvH+/di+g==
+------END RSA PRIVATE KEY-----
+diff --git a/artifacts/db-reset.js b/artifacts/db-reset.js
+index 8b79c11..de6a718 100644
+--- a/artifacts/db-reset.js
++++ b/artifacts/db-reset.js
+@@ -7,7 +7,13 @@
+ // NODE_ENV=production node artifacts/db-reset.js
+ 
+ const { MongoClient } = require("mongodb");
+-const { db } = require("../config/config");
++const bcrypt = require("bcryptjs");
++const { db: dbUri } = require("../config/config");
++
++if (process.env.NODE_ENV === "production" && process.env.ALLOW_DB_RESET !== "true") {
++    console.log("Refusing to reset the database: set ALLOW_DB_RESET=true for a disposable stand");
++    process.exit(1);
++}
+ 
+ const USERS_TO_INSERT = [
+     {
+@@ -15,8 +21,7 @@ const USERS_TO_INSERT = [
+         "userName": "admin",
+         "firstName": "Node Goat",
+         "lastName": "Admin",
+-        "password": "Admin_123",
+-        //"password" : "$2a$10$8Zo/1e8KM8QzqOKqbDlYlONBOzukWXrM.IiyzqHRYDXqwB3gzDsba", // Admin_123
++        "password": bcrypt.hashSync("Admin_123", 10),
+         "isAdmin": true
+     }, {
+         "_id": 2,
+@@ -24,16 +29,14 @@ const USERS_TO_INSERT = [
+         "firstName": "John",
+         "lastName": "Doe",
+         "benefitStartDate": "2030-01-10",
+-        "password": "User1_123"
+-        // "password" : "$2a$10$RNFhiNmt2TTpVO9cqZElb.LQM9e1mzDoggEHufLjAnAKImc6FNE86",// User1_123
++        "password": bcrypt.hashSync("User1_123", 10)
+     }, {
+         "_id": 3,
+         "userName": "user2",
+         "firstName": "Will",
+         "lastName": "Smith",
+         "benefitStartDate": "2025-11-30",
+-        "password": "User2_123"
+-        //"password" : "$2a$10$Tlx2cNv15M0Aia7wyItjsepeA8Y6PyBYaNdQqvpxkIUlcONf1ZHyq", // User2_123
++        "password": bcrypt.hashSync("User2_123", 10)
+     }];
+ 
+ const tryDropCollection = (db, name) => {
+@@ -58,15 +61,15 @@ const parseResponse = (err, res, comm) => {
+     console.log(JSON.stringify(res));
+ };
+ 
+-
+ // Starting here
+-MongoClient.connect(db, (err, db) =>  {
++MongoClient.connect(dbUri, { useUnifiedTopology: true }, (err, client) =>  {
+     if (err) {
+         console.log("ERROR: connect");
+         console.log(JSON.stringify(err));
+         process.exit(1);
+     }
+     console.log("Connected to the database");
++    const db = client.db();
+ 
+     const collectionNames = [
+         "users",
+diff --git a/config/config.js b/config/config.js
+index 33f3bb6..c0d9937 100644
+--- a/config/config.js
++++ b/config/config.js
+@@ -1,6 +1,4 @@
+-const _ = require("underscore");
+ const path = require("path");
+-const util = require("util");
+ 
+ const finalEnv = process.env.NODE_ENV || "development";
+ 
+@@ -9,7 +7,11 @@ const envConf = require(path.resolve(__dirname + "/../config/env/" + finalEnv.to
+ 
+ const config = { ...allConf, ...envConf };
+ 
+-console.log(`Current Config:`);
+-console.log(util.inspect(config, false, null));
++const missing = ["cookieSecret", "cryptoKey"].filter((name) => !config[name]);
++if (missing.length) {
++    throw new Error(`Missing required configuration: ${missing.join(", ")} (set COOKIE_SECRET and CRYPTO_KEY)`);
++}
++
++console.log(`Configuration loaded for environment: ${finalEnv}`);
+ 
+ module.exports = config;
+diff --git a/config/env/all.js b/config/env/all.js
+index fa88db2..1365a9a 100755
+--- a/config/env/all.js
++++ b/config/env/all.js
+@@ -5,9 +5,11 @@ let db = process.env.MONGODB_URI || "mongodb://localhost:27017/nodegoat";
+ module.exports = {
+     port,
+     db,
+-    cookieSecret: "session_cookie_secret_key_here",
+-    cryptoKey: "a_secure_key_for_crypto_here",
+-    cryptoAlgo: "aes256",
++    cookieSecret: process.env.COOKIE_SECRET,
++    cryptoKey: process.env.CRYPTO_KEY,
++    cookieSecure: process.env.COOKIE_SECURE === "true",
++    tlsKeyPath: process.env.TLS_KEY_PATH,
++    tlsCertPath: process.env.TLS_CERT_PATH,
+     hostName: "localhost",
+     environmentalScripts: []
+ };
+diff --git a/config/env/development.js b/config/env/development.js
+index 90c48a7..109982f 100755
+--- a/config/env/development.js
++++ b/config/env/development.js
+@@ -3,7 +3,7 @@ module.exports = {
+    zapHostName: "192.168.56.20",
+    zapPort: "8080",
+    // Required from Zap 2.4.1. This key is set in Zap Options -> API _Api Key.
+-   zapApiKey: "v9dn0balpqas1pcc281tn5ood1",
++   zapApiKey: process.env.ZAP_API_KEY,
+    // Required if debugging security regression tests.
+    zapApiFeedbackSpeed: 5000, // Milliseconds.
+    environmentalScripts: [
+diff --git a/config/env/test.js b/config/env/test.js
+index b3a7caf..84b48d0 100755
+--- a/config/env/test.js
++++ b/config/env/test.js
+@@ -3,6 +3,6 @@ module.exports = {
+    zapHostName: "192.168.56.20",
+    zapPort: "8080",
+    // Required from Zap 2.4.1. This key is set in Zap Options -> API _Api Key.
+-   zapApiKey: "v9dn0balpqas1pcc281tn5ood1",
++   zapApiKey: process.env.ZAP_API_KEY,
+    zapApiFeedbackSpeed: 5000 // Milliseconds.
+ };
+diff --git a/docker-compose.audit.yml b/docker-compose.audit.yml
+new file mode 100644
+index 0000000..3deb344
+--- /dev/null
++++ b/docker-compose.audit.yml
+@@ -0,0 +1,47 @@
++# Запуск: docker compose -f docker-compose.audit.yml up -d --build
++name: rgr-nodegoat
++
++services:
++  web:
++    build: .
++    environment:
++      NODE_ENV: production
++      MONGODB_URI: mongodb://mongo:27017/nodegoat
++      COOKIE_SECRET: ${COOKIE_SECRET:-local-audit-only-cookie-secret-change-me}
++      CRYPTO_KEY: ${CRYPTO_KEY:-local-audit-only-crypto-key-change-me}
++      ALLOW_DB_RESET: "true"
++    command: sh -c "until nc -z -w 2 mongo 27017 && echo 'mongo is ready for connections' && node artifacts/db-reset.js && npm start; do sleep 2; done"
++    networks: [isolated]
++    depends_on: [mongo]
++
++  # Регресійні тести: docker compose -f docker-compose.audit.yml --profile test run --rm regression
++  regression:
++    build: .
++    profiles: [test]
++    environment:
++      NODE_ENV: production
++      BASE_URL: http://web:4000
++      MONGODB_URI: mongodb://mongo:27017/nodegoat
++      COOKIE_SECRET: ${COOKIE_SECRET:-local-audit-only-cookie-secret-change-me}
++      CRYPTO_KEY: ${CRYPTO_KEY:-local-audit-only-crypto-key-change-me}
++    command: node --test "test/regression/*.test.js"
++    networks: [isolated]
++    depends_on: [web]
++
++  mongo:
++    image: mongo:4.4
++    user: mongodb
++    networks: [isolated]
++
++  gateway:
++    image: alpine/socat:1.8.0.0
++    command: TCP-LISTEN:4000,fork,reuseaddr TCP:web:4000
++    ports:
++      - "127.0.0.1:4000:4000"
++    networks: [isolated, published]
++    depends_on: [web]
++
++networks:
++  isolated:
++    internal: true
++  published: {}
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 49fb28f..3d6c4e5 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -6,9 +6,11 @@ services:
+     environment:
+       NODE_ENV:
+       MONGODB_URI: mongodb://mongo:27017/nodegoat
++      COOKIE_SECRET: ${COOKIE_SECRET:?set COOKIE_SECRET in .env}
++      CRYPTO_KEY: ${CRYPTO_KEY:?set CRYPTO_KEY in .env}
+     command: sh -c "until nc -z -w 2 mongo 27017 && echo 'mongo is ready for connections' && node artifacts/db-reset.js && npm start; do sleep 2; done"
+     ports:
+-      - "4000:4000"
++      - "127.0.0.1:4000:4000"
+ 
+   mongo:
+     image: mongo:4.4
+diff --git a/package.json b/package.json
+index b2eb65a..3ccdbf4 100644
+--- a/package.json
++++ b/package.json
+@@ -5,22 +5,18 @@
+   "description": "A tool to learn OWASP Top 10 for node.js developers",
+   "main": "server.js",
+   "dependencies": {
+-    "bcrypt-nodejs": "0.0.3",
+-    "body-parser": "^1.15.1",
++    "bcryptjs": "^2.4.3",
++    "body-parser": "^1.20.9",
+     "consolidate": "^0.14.1",
+     "csurf": "^1.8.3",
+-    "dont-sniff-mimetype": "^1.0.0",
+-    "express": "^4.13.4",
+-    "express-session": "^1.13.0",
+-    "forever": "^2.0.0",
+-    "helmet": "^2.0.0",
+-    "marked": "0.3.5",
+-    "mongodb": "^2.1.18",
+-    "needle": "2.2.4",
+-    "node-esapi": "0.0.1",
++    "express": "^4.22.3",
++    "express-session": "^1.19.0",
++    "helmet": "^8.3.0",
++    "marked": "^15.0.12",
++    "mongodb": "3.7",
++    "sanitize-html": "^2.18.1",
+     "serve-favicon": "^2.3.0",
+-    "swig": "^1.4.2",
+-    "underscore": "^1.8.3"
++    "swig": "^1.4.2"
+   },
+   "comments": {
+     "//": "a9 insecure components"
+diff --git a/server.js b/server.js
+index d6bb500..db417f4 100644
+--- a/server.js
++++ b/server.js
+@@ -4,154 +4,100 @@ const express = require("express");
+ const favicon = require("serve-favicon");
+ const bodyParser = require("body-parser");
+ const session = require("express-session");
+-// const csrf = require('csurf');
++const csrf = require("csurf");
+ const consolidate = require("consolidate"); // Templating library adapter for Express
+ const swig = require("swig");
+-// const helmet = require("helmet");
++const helmet = require("helmet");
+ const MongoClient = require("mongodb").MongoClient; // Driver for connecting to MongoDB
++const fs = require("fs");
+ const http = require("http");
+-const marked = require("marked");
+-//const nosniff = require('dont-sniff-mimetype');
++const https = require("https");
++const { marked } = require("marked");
++const sanitizeHtml = require("sanitize-html");
+ const app = express(); // Web framework to handle routing requests
+ const routes = require("./app/routes");
+-const { port, db, cookieSecret } = require("./config/config"); // Application config properties
+-/*
+-// Fix for A6-Sensitive Data Exposure
+-// Load keys for establishing secure HTTPS connection
+-const fs = require("fs");
+-const https = require("https");
+-const path = require("path");
+-const httpsOptions = {
+-    key: fs.readFileSync(path.resolve(__dirname, "./artifacts/cert/server.key")),
+-    cert: fs.readFileSync(path.resolve(__dirname, "./artifacts/cert/server.crt"))
+-};
+-*/
+-
+-MongoClient.connect(db, (err, db) => {
++const { port, db: dbUri, cookieSecret, cookieSecure, tlsKeyPath, tlsCertPath } = require("./config/config");
++
++const tlsEnabled = Boolean(tlsKeyPath && tlsCertPath);
++
++MongoClient.connect(dbUri, { useUnifiedTopology: true }, (err, client) => {
+     if (err) {
+         console.log("Error: DB: connect");
+         console.log(err);
+         process.exit(1);
+     }
+     console.log(`Connected to the database`);
++    const db = client.db();
++
++    app.use(helmet({
++        contentSecurityPolicy: {
++            directives: {
++                defaultSrc: ["'self'"],
++                scriptSrc: ["'self'"],
++                styleSrc: ["'self'", "'unsafe-inline'"],
++                imgSrc: ["'self'", "data:"],
++                // Стенд працює по HTTP на 127.0.0.1, HTTPS вмикається змінними TLS_*
++                upgradeInsecureRequests: tlsEnabled ? [] : null
++            }
++        },
++        strictTransportSecurity: tlsEnabled
++    }));
+ 
+-    /*
+-    // Fix for A5 - Security MisConfig
+-    // TODO: Review the rest of helmet options, like "xssFilter"
+-    // Remove default x-powered-by response header
+-    app.disable("x-powered-by");
+-
+-    // Prevent opening page in frame or iframe to protect from clickjacking
+-    app.use(helmet.frameguard()); //xframe deprecated
+-
+-    // Prevents browser from caching and storing page
+-    app.use(helmet.noCache());
+-
+-    // Allow loading resources only from white-listed domains
+-    app.use(helmet.contentSecurityPolicy()); //csp deprecated
+-
+-    // Allow communication only on HTTPS
+-    app.use(helmet.hsts());
+-
+-    // TODO: Add another vuln: https://github.com/helmetjs/helmet/issues/26
+-    // Enable XSS filter in IE (On by default)
+-    // app.use(helmet.iexss());
+-    // Now it should be used in hit way, but the README alerts that could be
+-    // dangerous, like specified in the issue.
+-    // app.use(helmet.xssFilter({ setOnOldIE: true }));
++    app.use(favicon(__dirname + "/app/assets/favicon.ico"));
+ 
+-    // Forces browser to only use the Content-Type set in the response header instead of sniffing or guessing it
+-    app.use(nosniff());
+-    */
++    app.use(express.static(`${__dirname}/app/assets`));
+ 
+-    // Adding/ remove HTTP Headers for security
+-    app.use(favicon(__dirname + "/app/assets/favicon.ico"));
++    app.use((req, res, next) => {
++        res.set("Cache-Control", "no-store");
++        next();
++    });
+ 
+-    // Express middleware to populate "req.body" so we can access POST variables
+-    app.use(bodyParser.json());
+     app.use(bodyParser.urlencoded({
+-        // Mandatory in Express v4
+         extended: false
+     }));
+ 
+-    // Enable session management using express middleware
+     app.use(session({
+-        // genid: (req) => {
+-        //    return genuuid() // use UUIDs for session IDs
+-        //},
++        name: "sessionId",
+         secret: cookieSecret,
+-        // Both mandatory in Express v4
+-        saveUninitialized: true,
+-        resave: true
+-        /*
+-        // Fix for A5 - Security MisConfig
+-        // Use generic cookie name
+-        key: "sessionId",
+-        */
+-
+-        /*
+-        // Fix for A3 - XSS
+-        // TODO: Add "maxAge"
++        saveUninitialized: false,
++        resave: false,
+         cookie: {
+-            httpOnly: true
+-            // Remember to start an HTTPS server to get this working
+-            // secure: true
++            httpOnly: true,
++            sameSite: "lax",
++            secure: cookieSecure,
++            path: "/",
++            maxAge: 30 * 60 * 1000
+         }
+-        */
+-
+     }));
+ 
+-    /*
+-    // Fix for A8 - CSRF
+-    // Enable Express csrf protection
+     app.use(csrf());
+-    // Make csrf token available in templates
+     app.use((req, res, next) => {
+         res.locals.csrftoken = req.csrfToken();
+         next();
+     });
+-    */
+ 
+     // Register templating engine
+     app.engine(".html", consolidate.swig);
+     app.set("view engine", "html");
+     app.set("views", `${__dirname}/app/views`);
+-    // Fix for A5 - Security MisConfig
+-    // TODO: make sure assets are declared before app.use(session())
+-    app.use(express.static(`${__dirname}/app/assets`));
+-
+ 
+-    // Initializing marked library
+-    // Fix for A9 - Insecure Dependencies
+-    marked.setOptions({
+-        sanitize: true
++    swig.setDefaults({
++        autoescape: true
+     });
+-    app.locals.marked = marked;
++
++    app.locals.marked = (text) => sanitizeHtml(marked.parse(String(text)));
+ 
+     // Application routes
+     routes(app, db);
+ 
+-    // Template system setup
+-    swig.setDefaults({
+-        // Autoescape disabled
+-        autoescape: false
+-        /*
+-        // Fix for A3 - XSS, enable auto escaping
+-        autoescape: true // default value
+-        */
+-    });
+-
+-    // Insecure HTTP connection
+-    http.createServer(app).listen(port, () => {
+-        console.log(`Express http server listening on port ${port}`);
+-    });
+-
+-    /*
+-    // Fix for A6-Sensitive Data Exposure
+-    // Use secure HTTPS protocol
+-    https.createServer(httpsOptions, app).listen(port, () => {
+-        console.log(`Express http server listening on port ${port}`);
+-    });
+-    */
++    const onListening = () => console.log(`Express server listening on port ${port}`);
+ 
++    if (tlsEnabled) {
++        https.createServer({
++            key: fs.readFileSync(tlsKeyPath),
++            cert: fs.readFileSync(tlsCertPath)
++        }, app).listen(port, onListening);
++    } else {
++        http.createServer(app).listen(port, onListening);
++    }
+ });
+diff --git a/test/regression/helpers.js b/test/regression/helpers.js
+new file mode 100644
+index 0000000..13ffd6c
+--- /dev/null
++++ b/test/regression/helpers.js
+@@ -0,0 +1,73 @@
++"use strict";
++
++const path = require("path");
++const { MongoClient } = require("mongodb");
++
++const BASE_URL = process.env.BASE_URL || "http://localhost:4000";
++const APP_ROOT = process.env.APP_ROOT || path.resolve(__dirname, "../..");
++const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/nodegoat";
++
++class Client {
++    constructor() {
++        this.cookies = new Map();
++    }
++
++    async request(method, url, fields) {
++        const headers = {};
++        if (this.cookies.size) {
++            headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
++        }
++        let body;
++        if (fields) {
++            headers["content-type"] = "application/x-www-form-urlencoded";
++            body = new URLSearchParams(fields).toString();
++        }
++        const res = await fetch(BASE_URL + url, { method, headers, body, redirect: "manual" });
++        const setCookie = res.headers.getSetCookie();
++        for (const line of setCookie) {
++            const pair = line.split(";")[0];
++            const eq = pair.indexOf("=");
++            this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
++        }
++        return { status: res.status, headers: res.headers, setCookie, text: await res.text() };
++    }
++
++    get(url) {
++        return this.request("GET", url);
++    }
++
++    post(url, fields) {
++        return this.request("POST", url, fields);
++    }
++
++    async token(page) {
++        const { text } = await this.get(page);
++        const match = text.match(/name="_csrf" value="([^"]*)"/);
++        return match ? match[1] : "";
++    }
++
++    async submit(page, url, fields) {
++        return this.post(url, { ...fields, _csrf: await this.token(page) });
++    }
++
++    login(userName, password) {
++        return this.submit("/login", "/login", { userName, password });
++    }
++}
++
++const loggedIn = async (userName, password) => {
++    const client = new Client();
++    await client.login(userName, password);
++    return client;
++};
++
++const withDb = async (fn) => {
++    const client = await MongoClient.connect(MONGODB_URI, { useUnifiedTopology: true });
++    try {
++        return await fn(client.db());
++    } finally {
++        await client.close();
++    }
++};
++
++module.exports = { Client, loggedIn, withDb, APP_ROOT };
+diff --git a/test/regression/security.test.js b/test/regression/security.test.js
+new file mode 100644
+index 0000000..adb87f4
+--- /dev/null
++++ b/test/regression/security.test.js
+@@ -0,0 +1,178 @@
++"use strict";
++
++// Запуск: docker compose -f docker-compose.audit.yml --profile test run --rm regression
++
++const { test } = require("node:test");
++const assert = require("node:assert");
++const fs = require("fs");
++const path = require("path");
++const { spawnSync } = require("child_process");
++const { Client, loggedIn, withDb, APP_ROOT } = require("./helpers");
++
++const source = (rel) => fs.readFileSync(path.join(APP_ROOT, rel), "utf8");
++const appModule = (rel) => require(path.join(APP_ROOT, rel));
++
++const USER1 = ["user1", "User1_123"];
++const ADMIN = ["admin", "Admin_123"];
++
++test("R01 CWE-95: внески розбираються як числа, а не обчислюються", async () => {
++    assert.doesNotMatch(source("app/routes/contributions.js"), /\beval\s*\(/);
++    const user = await loggedIn(...USER1);
++    const fields = { preTax: "1+1", afterTax: "1", roth: "1" };
++    const rejected = await user.submit("/contributions", "/contributions", fields);
++    assert.match(rejected.text, /Invalid contribution percentages/);
++    const accepted = await user.submit("/contributions", "/contributions", { preTax: "5", afterTax: "5", roth: "5" });
++    assert.doesNotMatch(accepted.text, /Invalid contribution percentages/);
++});
++
++test("R02 CWE-943: поріг приймає лише число, $where не використовується", async () => {
++    assert.doesNotMatch(source("app/data/allocations-dao.js"), /\$where/);
++    const user = await loggedIn(...USER1);
++    assert.strictEqual((await user.get("/allocations/2?threshold=abc")).status, 400);
++    assert.strictEqual((await user.get("/allocations/2?threshold=0")).status, 200);
++});
++
++test("R03 CWE-639: розподіл активів показується лише власнику сесії", async () => {
++    const user = await loggedIn(...USER1);
++    const page = await user.get("/allocations/3");
++    assert.match(page.text, /John/);
++    assert.doesNotMatch(page.text, /Will Smith|Will\s+Smith/);
++});
++
++test("R04 CWE-285: сторінка пільг доступна лише адміністратору", async () => {
++    const user = await loggedIn(...USER1);
++    assert.strictEqual((await user.get("/benefits")).status, 302);
++    const date = "2031-03-03";
++    const denied = await user.submit("/contributions", "/benefits", { userId: "3", benefitStartDate: date });
++    assert.strictEqual(denied.status, 302);
++    const stored = await withDb((db) => db.collection("users").findOne({ _id: 3 }));
++    assert.notStrictEqual(stored.benefitStartDate, date);
++
++    const admin = await loggedIn(...ADMIN);
++    const allowed = await admin.get("/benefits");
++    assert.strictEqual(allowed.status, 200);
++    assert.match(allowed.text, /Smith/);
++});
++
++test("R05 CWE-79: дані користувача екрануються у відповіді", async () => {
++    assert.match(source("server.js"), /autoescape:\s*true/);
++    const user = await loggedIn(...USER1);
++    const marker = "<b id=rgr-marker>x</b>";
++    const page = await user.submit("/profile", "/profile", { firstName: marker, bankRouting: "bad" });
++    assert.ok(!page.text.includes(marker));
++    assert.ok(page.text.includes("&lt;b id=rgr-marker&gt;"));
++});
++
++test("R06 CWE-79: Markdown у нотатках очищується від активного HTML", async () => {
++    const user = await loggedIn(...USER1);
++    const id = `rgrMarker${Date.now()}`;
++    const memo = `**bold-${id}** <span onclick="${id}()">x</span>`;
++    const page = await user.submit("/memos", "/memos", { memo });
++    assert.ok(page.text.includes(`<strong>bold-${id}</strong>`));
++    assert.ok(!page.text.includes(`onclick="${id}()"`));
++});
++
++test("R07 CWE-601: /learn не переспрямовує на сторонні адреси", async () => {
++    const user = await loggedIn(...USER1);
++    for (const target of ["https://example.invalid/", "//example.invalid/"]) {
++        const res = await user.get(`/learn?url=${encodeURIComponent(target)}`);
++        assert.ok(!String(res.headers.get("location")).includes("example.invalid"));
++    }
++    assert.strictEqual((await user.get("/learn?url=/dashboard")).headers.get("location"), "/dashboard");
++});
++
++test("R08 CWE-918: адресу дослідження визначає сервер", async () => {
++    const user = await loggedIn(...USER1);
++    const res = await user.get("/research?symbol=AAPL&url=http://example.invalid/");
++    assert.strictEqual(res.headers.get("location"), "https://finance.yahoo.com/quote/AAPL");
++    assert.strictEqual((await user.get("/research?symbol=a%20b")).status, 400);
++});
++
++test("R09 CWE-352: зміна стану без токена CSRF відхиляється", async () => {
++    const user = await loggedIn(...USER1);
++    assert.strictEqual((await user.post("/memos", { memo: "no token" })).status, 403);
++});
++
++test("R10 CWE-1004/CWE-384: cookie захищений, ідентифікатор змінюється після входу", async () => {
++    const client = new Client();
++    await client.get("/login");
++    const before = client.cookies.get("sessionId");
++    const res = await client.login(...USER1);
++    const line = res.setCookie.find((c) => c.startsWith("sessionId="));
++    assert.ok(line, "очікується cookie sessionId");
++    assert.match(line, /HttpOnly/i);
++    assert.match(line, /SameSite=Lax/i);
++    assert.notStrictEqual(client.cookies.get("sessionId"), before);
++});
++
++test("R11 CWE-256/CWE-521: паролі хешуються, слабкий пароль відхиляється", async () => {
++    const userName = `reg${Date.now() % 1000000}`;
++    const signup = (password) => new Client().submit("/signup", "/signup", {
++        userName, firstName: "Reg", lastName: "Test", email: "", password, verify: password
++    });
++    assert.match((await signup("abc")).text, /Password must be/);
++    await signup("Regress1on_ok");
++    const stored = await withDb((db) => db.collection("users").findOne({ userName }));
++    assert.match(stored.password, /^\$2[aby]\$/);
++    const seeded = await withDb((db) => db.collection("users").findOne({ userName: "admin" }));
++    assert.match(seeded.password, /^\$2[aby]\$/);
++});
++
++test("R12 CWE-204: повідомлення про помилку входу однакове", async () => {
++    const unknown = await new Client().login("no-such-user-rgr", "Wrong_123");
++    const wrong = await new Client().login("user1", "Wrong_123");
++    for (const page of [unknown, wrong]) {
++        assert.match(page.text, /Invalid username and\/or password/);
++    }
++});
++
++test("R13 CWE-312: SSN і дата народження зашифровані в БД", async () => {
++    const user = await loggedIn(...USER1);
++    const ssn = "000-00-0000";
++    await user.submit("/profile", "/profile", { firstName: "John", ssn, dob: "2000-01-01", bankRouting: "12345#" });
++    const stored = await withDb((db) => db.collection("users").findOne({ _id: 2 }));
++    assert.match(stored.ssn, /^enc:v1:/);
++    assert.match(stored.dob, /^enc:v1:/);
++    assert.ok((await user.get("/profile")).text.includes(ssn));
++});
++
++test("R14 CWE-693: присутні захисні заголовки", async () => {
++    const { headers } = await new Client().get("/login");
++    assert.strictEqual(headers.get("x-powered-by"), null);
++    assert.strictEqual(headers.get("x-content-type-options"), "nosniff");
++    assert.ok(headers.get("x-frame-options"));
++    assert.match(headers.get("content-security-policy") || "", /default-src 'self'/);
++    assert.match(headers.get("cache-control") || "", /no-store/);
++});
++
++test("R15 CWE-798: без секретів у середовищі застосунок не запускається", () => {
++    const env = { ...process.env };
++    delete env.COOKIE_SECRET;
++    delete env.CRYPTO_KEY;
++    const run = spawnSync(process.execPath, ["-e", `require(${JSON.stringify(path.join(APP_ROOT, "config/config.js"))})`], { env });
++    assert.notStrictEqual(run.status, 0);
++    assert.ok(!fs.existsSync(path.join(APP_ROOT, "artifacts/cert/server.key")));
++});
++
++test("R16 CWE-1333: перевірка маршрутного номера працює за лінійний час", () => {
++    const { BANK_ROUTING_RE } = appModule("app/utils/security.js");
++    const started = process.hrtime.bigint();
++    assert.strictEqual(BANK_ROUTING_RE.test("1".repeat(50000)), false);
++    assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 100);
++    assert.strictEqual(BANK_ROUTING_RE.test("123456#"), true);
++});
++
++test("R17 CWE-117: символи керування не потрапляють у журнал", () => {
++    const { sanitizeForLog } = appModule("app/utils/security.js");
++    assert.strictEqual(sanitizeForLog("a\r\nb"), "a__b");
++});
++
++test("R18 CWE-327: шифрування полів автентифіковане, IV випадковий", () => {
++    const { encrypt, decrypt } = appModule("app/utils/field-crypto.js");
++    const first = encrypt("value");
++    assert.notStrictEqual(first, encrypt("value"));
++    assert.strictEqual(decrypt(first), "value");
++    const parts = first.split(":");
++    parts[parts.length - 1] = Buffer.from("tampered").toString("base64");
++    assert.throws(() => decrypt(parts.join(":")));
++});

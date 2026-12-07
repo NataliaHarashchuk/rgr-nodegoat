@@ -5,9 +5,11 @@ let db = process.env.MONGODB_URI || "mongodb://localhost:27017/nodegoat";
 module.exports = {
     port,
     db,
-    cookieSecret: "session_cookie_secret_key_here",
-    cryptoKey: "a_secure_key_for_crypto_here",
-    cryptoAlgo: "aes256",
+    cookieSecret: process.env.COOKIE_SECRET,
+    cryptoKey: process.env.CRYPTO_KEY,
+    cookieSecure: process.env.COOKIE_SECURE === "true",
+    tlsKeyPath: process.env.TLS_KEY_PATH,
+    tlsCertPath: process.env.TLS_CERT_PATH,
     hostName: "localhost",
     environmentalScripts: []
 };

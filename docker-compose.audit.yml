@@ -1,0 +1,47 @@
+# Запуск: docker compose -f docker-compose.audit.yml up -d --build
+name: rgr-nodegoat
+
+services:
+  web:
+    build: .
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/nodegoat
+      COOKIE_SECRET: ${COOKIE_SECRET:-local-audit-only-cookie-secret-change-me}
+      CRYPTO_KEY: ${CRYPTO_KEY:-local-audit-only-crypto-key-change-me}
+      ALLOW_DB_RESET: "true"
+    command: sh -c "until nc -z -w 2 mongo 27017 && echo 'mongo is ready for connections' && node artifacts/db-reset.js && npm start; do sleep 2; done"
+    networks: [isolated]
+    depends_on: [mongo]
+
+  # Регресійні тести: docker compose -f docker-compose.audit.yml --profile test run --rm regression
+  regression:
+    build: .
+    profiles: [test]
+    environment:
+      NODE_ENV: production
+      BASE_URL: http://web:4000
+      MONGODB_URI: mongodb://mongo:27017/nodegoat
+      COOKIE_SECRET: ${COOKIE_SECRET:-local-audit-only-cookie-secret-change-me}
+      CRYPTO_KEY: ${CRYPTO_KEY:-local-audit-only-crypto-key-change-me}
+    command: node --test "test/regression/*.test.js"
+    networks: [isolated]
+    depends_on: [web]
+
+  mongo:
+    image: mongo:4.4
+    user: mongodb
+    networks: [isolated]
+
+  gateway:
+    image: alpine/socat:1.8.0.0
+    command: TCP-LISTEN:4000,fork,reuseaddr TCP:web:4000
+    ports:
+      - "127.0.0.1:4000:4000"
+    networks: [isolated, published]
+    depends_on: [web]
+
+networks:
+  isolated:
+    internal: true
+  published: {}

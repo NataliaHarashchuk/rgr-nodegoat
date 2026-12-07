@@ -1,0 +1,49 @@
+rules:
+  - id: rgr-eval-of-request-data
+    languages: [javascript]
+    severity: ERROR
+    message: Дані запиту передаються в eval(). Використовуйте суворий розбір значення.
+    metadata: { cwe: "CWE-95", owasp: "A03:2021" }
+    pattern-either:
+      - pattern: eval(req.$A.$B)
+      - pattern: eval(req.$A)
+
+  - id: rgr-mongo-where-operator
+    languages: [javascript]
+    severity: ERROR
+    message: Оператор $where виконує JavaScript на боці БД. Використовуйте звичайні оператори порівняння.
+    metadata: { cwe: "CWE-943", owasp: "A03:2021" }
+    pattern: "{ $where: ... }"
+
+  - id: rgr-redirect-from-request
+    languages: [javascript]
+    severity: WARNING
+    message: Адреса переспрямування береться із запиту. Застосуйте список дозволених адрес.
+    metadata: { cwe: "CWE-601", owasp: "A01:2021" }
+    pattern: $RES.redirect(req.query.$X)
+
+  - id: rgr-swig-autoescape-disabled
+    languages: [javascript]
+    severity: ERROR
+    message: Автоекранування шаблонів вимкнено.
+    metadata: { cwe: "CWE-79", owasp: "A03:2021" }
+    pattern: "$SWIG.setDefaults({..., autoescape: false, ...})"
+
+  - id: rgr-session-cookie-without-httponly
+    languages: [javascript]
+    severity: WARNING
+    message: Сесійний cookie налаштовано без явного httpOnly.
+    metadata: { cwe: "CWE-1004", owasp: "A05:2021" }
+    patterns:
+      - pattern: session({...})
+      - pattern-not: "session({..., cookie: {..., httpOnly: true, ...}, ...})"
+
+  - id: rgr-hardcoded-app-secret
+    languages: [javascript]
+    severity: ERROR
+    message: Секрет застосунку записано в коді. Передавайте його через змінну середовища.
+    metadata: { cwe: "CWE-798", owasp: "A07:2021" }
+    pattern-either:
+      - pattern: "({..., cookieSecret: \"...\", ...})"
+      - pattern: "({..., cryptoKey: \"...\", ...})"
+      - pattern: "({..., zapApiKey: \"...\", ...})"
